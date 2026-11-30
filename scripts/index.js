@@ -5,7 +5,7 @@ const logger = require('./libs/logger')
 const api = require('./libs/api')
 const { buildMatchTable } = require('./libs/matchTableBuilder')
 const { diffMatchTable, changeMessages } = require('./libs/tableDiff')
-const { SheetProblemsError, failureMessage, successMessage } = require('./libs/editorMessages')
+const { SheetProblemsError, failureMessage, renderProblem, successMessage } = require('./libs/editorMessages')
 const { PORT = 8080, FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS } = config.getConfig()
 
 // 未設定 gid 時回傳 null（沒有設定表）；設定了卻抓不到時讓 job 失敗，避免上傳少了開關的表。
@@ -27,7 +27,7 @@ const __runJob = async () => {
     fullSheet: await api.getFullMatchSheet(),
     variantSheet: await api.getVariantMatchSheet()
   }
-  const { matchTable, matchTableV1, warnings, problems } = await buildMatchTable(sheets, () => api.loadSdk())
+  const { matchTable, matchTableV1, warnings, problems, advice } = await buildMatchTable(sheets, () => api.loadSdk())
   const { updateTime } = matchTable
   warnings.forEach(warning => logger.warning(`Match table warning: ${warning}`))
   if (problems.length) {
@@ -45,7 +45,8 @@ const __runJob = async () => {
   await api.clearCloudFront(['/v1/api/answerFormatter/matchTable.json', '/v1/api/answerFormatter/matchTable.v2.json'])
   // changes 只計真正的變動：沒有變動為 0，抓不到線上的表（沒比對）為 null
   logger.notice('Match table job finished', { updateTime, warnings: warnings.length, changes: changes ? changes.length : null })
-  return { matchTable, warnings }
+  advice.forEach(item => logger.notice(`Match table advice: ${renderProblem(item)}`))
+  return { matchTable, warnings, advice }
 }
 
 const app = express()
@@ -58,10 +59,11 @@ app.use(express.json()) // Middleware to parse JSON bodies
 app.post('/match-table', async (req, res) => {
   const sheetNames = req.body?.sheetNames
   try {
-    // 提醒與變動只寫進 log（__runJob）：企劃要求成功時只顯示更新完成（kb-1005467、kb-1005461）。
+    // 提醒與變動只寫進 log（__runJob）：企劃要求成功時只顯示更新完成（kb-1005467、kb-1005461）；
+    // 放置建議例外，接在更新完成後面給編輯看（見 libs/placementAdvice.js）。
     // warnings 欄位留著給舊版 Apps Script 讀，固定回空陣列
-    const { matchTable } = await __runJob()
-    res.status(200).json({ success: true, result: matchTable, warnings: [], message: successMessage(matchTable.updateTime) })
+    const { matchTable, advice } = await __runJob()
+    res.status(200).json({ success: true, result: matchTable, warnings: [], message: successMessage(matchTable.updateTime, undefined, advice, sheetNames) })
   } catch (err) {
     const { kind, message } = failureMessage(err, sheetNames)
     logger.error(`Match table job failed: ${err.message}`, { stack: err.stack, kind })

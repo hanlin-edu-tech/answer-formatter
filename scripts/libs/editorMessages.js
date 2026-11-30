@@ -87,7 +87,13 @@ const renderProblem = ({ sheet, location = '', text }, sheetNames) => `「${shee
 const NOT_UPLOADED = '更新失敗，這次沒有上傳。'
 
 // 成功訊息，例：'更新完成（2026-11-02 10:30），測試機已套用。'
-const successMessage = (updateTime, mode = getConfig().MODE) => `更新完成（${taipeiTime(updateTime)}），${MODE_LABELS[mode] || '測試機'}已套用。`
+// 有放置建議（見 placementAdvice.js）時接在後面逐條列出；已經上傳，建議由編輯判斷要不要改
+const successMessage = (updateTime, mode = getConfig().MODE, advice = [], sheetNames) => {
+  const done = `更新完成（${taipeiTime(updateTime)}），${MODE_LABELS[mode] || '測試機'}已套用。`
+  if (!advice.length) return done
+  const lines = advice.map((item, i) => `${i + 1}. ${renderProblem(item, sheetNames)}`)
+  return `${done}\n下面 ${lines.length} 個地方放在別張表會判得更準，請確認：\n${lines.join('\n')}`
+}
 
 /**
  * @description job 失敗時給編輯看的訊息。

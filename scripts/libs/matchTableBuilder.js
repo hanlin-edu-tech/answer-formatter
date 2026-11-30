@@ -5,6 +5,7 @@ const { checkRuleExamples } = require('./ruleExamples')
 const { checkRuleEffect } = require('./ruleEffect')
 const { findPartialCycles } = require('./ruleCycles')
 const { checkContractCases } = require('./contractCases')
+const { checkPlacement } = require('./placementAdvice')
 
 // 解析完整／部分答案對答、通用寫法互換分頁，表填錯的地方標上分頁加到 problems
 const __parseMatchSheet = (sheet, key, problems) => {
@@ -21,15 +22,17 @@ const __parseMatchSheet = (sheet, key, problems) => {
  * - 使用端依賴的對應（見 contractCases.js）：避免停用或改掉使用端依賴的列（kb-1005720）
  * - 設定表上的規則範例（有設定表才檢查）：避免上傳讓範例判錯的表
  * - 每一列規則是否生效：只列為警告（見 ruleEffect.js）；已經有問題時不檢查
+ * - 放置建議（見 placementAdvice.js）：附在成功訊息給編輯看，不擋上傳；已經有問題時不檢查
  * SDK 載入失敗時拋錯（系統內部錯誤）。
  * @param {{ settingsSheet?: string[][]|null, partialSheet?: string[][], fullSheet?: string[][], variantSheet?: string[][]|null }} sheets - settingsSheet 為 null 表示沒有設定表
  * @param {() => Promise<object>} loadSdk
  * @param {number} [updateTime]
- * @returns {Promise<{ matchTable: object, matchTableV1: object, warnings: string[], problems: object[] }>}
+ * @returns {Promise<{ matchTable: object, matchTableV1: object, warnings: string[], problems: object[], advice: object[] }>}
  */
 const buildMatchTable = async ({ settingsSheet = null, partialSheet, fullSheet, variantSheet }, loadSdk, updateTime = Date.now()) => {
   const warnings = []
   const problems = []
+  const advice = []
   // 設定表分頁：各科套用哪些 formatter（見 formatterSettings.js）
   const formatterSettings = settingsSheet ? parseFormatterSettings(settingsSheet, warnings, problems) : { formatters: {}, subjects: {} }
   // 已拿掉的開關寫成關閉：舊版 SDK 還認得、而且預設開啟（kb-1005466 拿掉間隔號互通）
@@ -76,8 +79,11 @@ const buildMatchTable = async ({ settingsSheet = null, partialSheet, fullSheet, 
     problems.push(...failures)
     warnings.push(...exampleWarnings)
   }
-  if (!problems.length) warnings.push(...checkRuleEffect(sdk, matchTable))
-  return { matchTable, matchTableV1, warnings, problems }
+  if (!problems.length) {
+    warnings.push(...checkRuleEffect(sdk, matchTable))
+    advice.push(...checkPlacement(sdk, matchTable, { fullMatch: full.rowNumbers, partialMatch: partial.rowNumbers }))
+  }
+  return { matchTable, matchTableV1, warnings, problems, advice }
 }
 
 module.exports = { buildMatchTable }

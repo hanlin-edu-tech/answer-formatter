@@ -51,8 +51,8 @@ const sheets = () => ({ settingsSheet: settingsSheet(), partialSheet: partialShe
 const run = async (edit = () => {}) => {
   const input = sheets()
   edit(input)
-  const { problems } = await buildMatchTable(input, async () => answerFormatter, TIME)
-  return problems.length ? failureMessage(new SheetProblemsError(problems), sheetNames).message : successMessage(TIME, 'TEST')
+  const { problems, advice } = await buildMatchTable(input, async () => answerFormatter, TIME)
+  return problems.length ? failureMessage(new SheetProblemsError(problems), sheetNames).message : successMessage(TIME, 'TEST', advice, sheetNames)
 }
 
 describe('按「建議答案更新」後給編輯看的訊息（kb-1005461 驗收）', () => {
@@ -197,6 +197,43 @@ describe('按「建議答案更新」後給編輯看的訊息（kb-1005461 驗�
 
   it('完整答案對答 false 那一列取消 enabled：是非題不查對答表，照常上傳（kb-1006190）', async () => {
     expect(await run(s => { s.fullSheet = fullSheet('FALSE') })).toBe(successMessage(TIME, 'TEST'))
+  })
+
+  it('放置建議：部分答案對答的異體寫法也出現在完整答案對答的詞裡，照常上傳並建議搬到通用寫法互換', async () => {
+    expect(await run(s => {
+      s.partialSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '臺灣', '台灣'])
+      s.fullSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '總督府', '臺灣總督府'])
+    })).toBe([
+      '更新完成（2026-11-02 10:30），測試機已套用。',
+      '下面 1 個地方放在別張表會判得更準，請確認：',
+      '1. 「部分答案對答_1027」第 3 列「臺灣 ← 台灣」：這些寫法也出現在完整答案對答的詞裡，學生寫「台灣總督府」會判錯。如果這兩種寫法在任何詞裡都能互換，請搬到「通用寫法互換」。'
+    ].join('\n'))
+  })
+
+  it('放置建議：搬到通用寫法互換之後就不再建議', async () => {
+    expect(await run(s => {
+      s.variantSheet = [matchHeader, ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '臺灣', '台灣']]
+      s.fullSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '總督府', '臺灣總督府'])
+    })).toBe(successMessage(TIME, 'TEST'))
+  })
+
+  it('放置建議：縮短類的列（東 ← 東方）不檢查，避免造出學生不會寫的字串', async () => {
+    expect(await run(s => {
+      s.partialSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '東', '東方'])
+      s.fullSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '東正教', '希臘正教'])
+    })).toBe(successMessage(TIME, 'TEST'))
+  })
+
+  it('放置建議：完整答案對答的寫法已被通用寫法互換涵蓋，建議刪掉', async () => {
+    expect(await run(s => {
+      s.variantSheet = [matchHeader, ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '惰性氣體', '鈍氣', '稀有氣體']]
+      s.fullSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '惰性氣體', '鈍氣'])
+      s.fullSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '九品官人', '九品官人法', '九品中正制'])
+    })).toBe([
+      '更新完成（2026-11-02 10:30），測試機已套用。',
+      '下面 1 個地方放在別張表會判得更準，請確認：',
+      '1. 「完整答案對答_1027」第 4 列「惰性氣體」：「鈍氣」經過通用寫法互換已經等於「惰性氣體」，可以刪掉這一列。'
+    ].join('\n'))
   })
 
   it('15. 連不上、讀不到試算表：請編輯稍後再試', async () => {
