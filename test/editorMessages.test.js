@@ -7,13 +7,15 @@ const { SheetProblemsError, columnName, failureMessage, invisibleNote, quote, su
 const {
   FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS,
   FORMAT_RULE_SHEET_GID_PARTIAL_MATCH,
-  FORMAT_RULE_SHEET_GID_FULL_MATCH
+  FORMAT_RULE_SHEET_GID_FULL_MATCH,
+  FORMAT_RULE_SHEET_GID_VARIANT_MATCH
 } = getConfig()
 // Apps Script 帶入的分頁名稱（分頁編號 gid → 目前的分頁名稱）
 const sheetNames = {
   [FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS]: '程式對答及正規答案維護_1027',
   [FORMAT_RULE_SHEET_GID_PARTIAL_MATCH]: '部分答案對答_1027',
-  [FORMAT_RULE_SHEET_GID_FULL_MATCH]: '完整答案對答_1027'
+  [FORMAT_RULE_SHEET_GID_FULL_MATCH]: '完整答案對答_1027',
+  [FORMAT_RULE_SHEET_GID_VARIANT_MATCH]: '通用寫法互換_測試'
 }
 const SETTINGS = '「程式對答及正規答案維護_1027」'
 const NOT_UPLOADED = n => `更新失敗，這次沒有上傳。請修正下面 ${n} 個地方後再按一次：`
@@ -157,38 +159,40 @@ describe('按「建議答案更新」後給編輯看的訊息（kb-1005461 驗�
     ].join('\n'))
   })
 
-  it('部分答案對答的全域替換列互相改寫：和一般列分開檢查', async () => {
-    const globalHeader = ['reload', 'enabled', '全域替換', '國文', '英文', '數學', '自然', '社會', '標準答案', '輸入答案']
+  it('通用寫法互換的列互相改寫：和部分答案對答分開檢查，指向通用寫法互換分頁', async () => {
     expect(await run(s => {
-      s.partialSheet = [globalHeader, ['', 'TRUE', 'FALSE', ...s.partialSheet[1].slice(2)]]
-      s.partialSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '甲', '乙'])
-      s.partialSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '乙', '甲'])
+      s.variantSheet = [matchHeader, ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '甲', '乙'], ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '乙', '甲']]
     })).toBe([
       NOT_UPLOADED(1),
-      '1. 「部分答案對答_1027」第 3 列和第 4 列互相改寫（甲→乙→甲），請刪掉其中一列。'
+      '1. 「通用寫法互換_測試」第 2 列和第 3 列互相改寫（甲→乙→甲），請刪掉其中一列。'
     ].join('\n'))
   })
 
-  it('完整答案對答勾了全域替換：請編輯搬到部分答案對答', async () => {
+  it.each([
+    ['部分答案對答', 'partialSheet', '部分答案對答_1027', '全域替換', 'C1'],
+    ['完整答案對答', 'fullSheet', '完整答案對答_1027', 'GLOBAL', 'C1']
+  ])('%s還留著全域替換欄：請編輯把勾了的列搬到通用寫法互換', async (_, key, name, label, cell) => {
     expect(await run(s => {
-      s.fullSheet = s.fullSheet.map((row, i) => [row[0], row[1], i === 0 ? '全域替換' : i === 2 ? 'TRUE' : '', ...row.slice(2)])
+      s[key] = s[key].map((row, i) => [row[0], row[1], i === 0 ? label : 'FALSE', ...row.slice(2)])
     })).toBe([
       NOT_UPLOADED(1),
-      '1. 「完整答案對答_1027」第 3 列勾了「全域替換」，完整答案對答不能勾這一欄，請把這些列搬到部分答案對答，或取消勾選。'
+      `1. 「${name}」${cell} 是「全域替換」欄，這一欄已經拿掉：任何詞裡都能互換的寫法請寫在「通用寫法互換」分頁。請把這一欄勾了的列搬過去，再刪掉這一欄。`
     ].join('\n'))
   })
 
-  it('全域替換的列輸出成 variantMatch，不放進 v1 與 partialMatch', async () => {
-    const input = sheets()
-    input.partialSheet = [
-      ['reload', 'enabled', '全域替換', '國文', '英文', '數學', '自然', '社會', '標準答案', '輸入答案'],
-      ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '濕', '溼']
-    ]
+  it('通用寫法互換分頁的列輸出成 variantMatch，不放進 v1 與 partialMatch', async () => {
+    const input = { ...sheets(), variantSheet: [matchHeader, ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '濕', '溼']] }
     const { matchTable, matchTableV1, problems } = await buildMatchTable(input, async () => answerFormatter, TIME)
     expect(problems).toEqual([])
     expect(matchTable.variantMatch).toEqual([{ primeText: '濕', matchText: ['溼'] }])
-    expect(matchTable.partialMatch).toEqual([])
-    expect(matchTableV1.partialMatch).toEqual([])
+    expect(matchTable.partialMatch).toEqual(partialSheet().slice(1).map(row => ({ primeText: row[7], matchText: row.slice(8) })))
+    expect(matchTableV1).not.toHaveProperty('variantMatch')
+  })
+
+  it('沒有通用寫法互換分頁（沒設定 gid）：variantMatch 為空陣列，照常上傳', async () => {
+    const { matchTable, problems } = await buildMatchTable({ ...sheets(), variantSheet: null }, async () => answerFormatter, TIME)
+    expect(problems).toEqual([])
+    expect(matchTable.variantMatch).toEqual([])
   })
 
   it('完整答案對答 false 那一列取消 enabled：是非題不查對答表，照常上傳（kb-1006190）', async () => {

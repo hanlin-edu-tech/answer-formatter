@@ -33,15 +33,15 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
 - 表上的科目寫科目名稱或對答表代碼（國文 `PC`、英文 `EN`、數學 `MA`、自然 `NA`、社會 `SO`）都認得（kb-1006085）
 - 要執行哪些 formatter 由設定表的開關決定，見下節
 
-對答分頁的格式（後端環境變數 `FORMAT_RULE_SHEET_GID_FULL_MATCH`、`FORMAT_RULE_SHEET_GID_PARTIAL_MATCH` 指定 gid）：表頭有兩列（kb-1002894，同設定表）：第 1 列英文欄位ID給程式讀，第 2 列中文說明給人看（編輯可自由改），資料從第 3 列起。`STANDARD`（標準答案）之前是 `ENABLED`（也可寫 `enabled`）、`GLOBAL`（全域替換，只用在部分答案對答）與各科代碼欄，之後是 `INPUT` 與右邊表頭空白的輸入答案欄。`enabled` 為 FALSE 的列不輸出。英文ID不認得、中文說明列被刪掉、或找不到標準答案欄時，擋下上傳並告訴編輯哪一格要改；以前找不到表頭時當成不分科的舊格式解析，表頭被改名時會默默產出錯的表，已拿掉。過渡期仍接受單列中文表頭（第 1 列有「標準答案」，`reload` 欄忽略）。
+對答分頁的格式（後端環境變數 `FORMAT_RULE_SHEET_GID_FULL_MATCH`、`FORMAT_RULE_SHEET_GID_PARTIAL_MATCH`、`FORMAT_RULE_SHEET_GID_VARIANT_MATCH` 指定 gid）：表頭有兩列（kb-1002894，同設定表）：第 1 列英文欄位ID給程式讀，第 2 列中文說明給人看（編輯可自由改），資料從第 3 列起。`STANDARD`（標準答案）之前是 `ENABLED`（也可寫 `enabled`）與各科代碼欄，之後是 `INPUT` 與右邊表頭空白的輸入答案欄。`enabled` 為 FALSE 的列不輸出。英文ID不認得、中文說明列被刪掉、或找不到標準答案欄時，擋下上傳並告訴編輯哪一格要改；以前找不到表頭時當成不分科的舊格式解析，表頭被改名時會默默產出錯的表，已拿掉。過渡期仍接受單列中文表頭（第 1 列有「標準答案」，`reload` 欄忽略）。
 
-部分答案對答分頁的「全域替換」勾選欄（`GLOBAL`，放在「標準答案」之前）：勾了的列輸出成 `variantMatch`，在完整答案對答之前套用，表上所有字串（含完整答案對答的寫法）也先套用，適合任何上下文都等價的寫法（異體字、譯名）。套用方式與 partialMatch 相同，與列順序無關；全域替換的列另外檢查循環，也不放進 v1。完整答案對答分頁勾了這一欄時擋下上傳。表上沒有全域替換的列時 `variantMatch` 為空陣列，SDK 沿用內建表的 variantMatch；一旦勾了任何一列，內建的就不再套用，要一起搬到表上。
+「通用寫法互換」分頁（`FORMAT_RULE_SHEET_GID_VARIANT_MATCH`，預設 547716751 為正式分頁，測試機在 Cloud Run 環境變數指向測試分頁）：格式同上，輸出成 `variantMatch`，在完整答案對答之前套用，表上所有字串（含完整答案對答的寫法）也先套用，適合任何詞裡都能互換的寫法（異體字、譯名）。套用方式與 partialMatch 相同，與列順序無關；另外檢查循環，也不放進 v1。分頁沒有規則（或沒設定 gid）時 `variantMatch` 為空陣列，SDK 沿用內建表的 variantMatch。kb-1002894 曾改成部分答案對答的「全域替換」勾選欄（`GLOBAL`），編輯偏好獨立一張工作表而改回；表上還有這一欄時擋下上傳，請編輯把勾了的列搬到通用寫法互換。
 
-| ENABLED | GLOBAL | PC | EN | MA | NA | SO | STANDARD | INPUT | |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| | 全域替換 | 國文 | 英文 | 數學 | 自然 | 社會 | 標準答案 | 輸入答案 | |
-| TRUE | FALSE | TRUE | TRUE | TRUE | TRUE | TRUE | 第一次世界大戰 | 一戰 | WW1 |
-| TRUE | FALSE | TRUE | FALSE | TRUE | TRUE | TRUE | is not | isn't | |
+| ENABLED | PC | EN | MA | NA | SO | STANDARD | INPUT | |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| | 國文 | 英文 | 數學 | 自然 | 社會 | 標準答案 | 輸入答案 | |
+| TRUE | TRUE | TRUE | TRUE | TRUE | TRUE | 第一次世界大戰 | 一戰 | WW1 |
+| TRUE | TRUE | FALSE | TRUE | TRUE | TRUE | is not | isn't | |
 
 後端轉成 `matchTable.v2.json`：規則列只在部分勾選時帶 `subjects`，`ruleSubjects` 為表上的科目欄；`formatters`／`subjects` 為設定表的開關。科目一律轉成對答表代碼（kb-1006085），分頁表頭寫科目名稱或代碼都可以；log 與變動回報裡的科目仍寫科目名稱，線上的表還是科目名稱時只換寫法不算變動。`matchTable.json`（v1，給舊版 SDK）不帶科目資訊，輸出所有 enabled 的列：
 
@@ -164,7 +164,7 @@ job 上傳前抓線上的 `matchTable.v2.json` 和這次的表比對，把變動
   - `sheet`：表填錯，編輯改得了。設定表、對答表格式、循環、範例、使用端契約案例的問題全部檢查完一次列出（不在第一個就停下），每則寫出分頁＋格子位置（例：K10）、填了什麼、怎麼改；頭尾空白等看不見的字元會寫成「（開頭有 1 個空白）」
   - `unavailable`：讀不到試算表（重試用盡），請編輯稍後再試
   - `internal`：其他系統問題（載入不到 SDK、上傳失敗等），請編輯找工程，附發生時間
-- 分頁名稱：job 用分頁編號（gid）讀表，不知道分頁名稱。Apps Script 在 request body 帶 `{ "sheetNames": { "<gid>": "<分頁名稱>" } }`，訊息就照試算表上目前的名稱寫；沒帶時用預設名稱（設定表、完整答案對答、部分答案對答）。分頁改名不影響轉檔
+- 分頁名稱：job 用分頁編號（gid）讀表，不知道分頁名稱。Apps Script 在 request body 帶 `{ "sheetNames": { "<gid>": "<分頁名稱>" } }`，訊息就照試算表上目前的名稱寫；沒帶時用預設名稱（設定表、完整答案對答、部分答案對答、通用寫法互換）。分頁改名不影響轉檔
 
 #### job log
 
