@@ -57,9 +57,10 @@ const __cycleOf = (input, patterns) => {
  * @param {object[]} rules - matchTable.v2.json 的 partialMatch（可帶 subjects）
  * @param {string[]} [subjects] - 表上的科目欄
  * @param {number[]} [rowNumbers] - 每條規則在分頁上的列號（與 rules 一一對應，見 parseMatchSheet）；沒帶時訊息不寫列號
+ * @param {string} [sheet] - 規則所在的分頁（SHEET_LABELS 的鍵）：部分答案對答或通用寫法互換
  * @returns {{ sheet: string, location: string, text: string }[]} 每個循環一則給編輯看的問題（見 editorMessages）；沒有循環時為空陣列
  */
-const findPartialCycles = (rules = [], subjects = [], rowNumbers = []) => {
+const findPartialCycles = (rules = [], subjects = [], rowNumbers = [], sheet = 'partialMatch') => {
   const problems = []
   const reported = new Set()
   const indexed = rules.map((rule, index) => ({ rule, index }))
@@ -77,7 +78,7 @@ const findPartialCycles = (rules = [], subjects = [], rowNumbers = []) => {
       const where = subject ? `在${subjectName(subject)}` : ''
       const chain = `（${[...cycle.texts, cycle.texts[0]].join('→')}）`
       problems.push({
-        sheet: 'partialMatch',
+        sheet,
         location: rows.length ? rowsLabel(rows) : '',
         text: rows.length === 1
           ? `${where}會一直改寫自己${chain}，請檢查這一列。`

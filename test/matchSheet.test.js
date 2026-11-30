@@ -14,17 +14,15 @@ describe('完整／部分答案對答分頁解析（sc-126462）', () => {
         { primeText: '臺灣', matchText: ['台灣'] },
         { primeText: 'is not', matchText: ["isn't", 'isn’t'], subjects: ['PC', 'MA'] }
       ],
-      globalRules: [],
       rulesV1: [
         { primeText: '臺灣', matchText: ['台灣'] },
         { primeText: 'is not', matchText: ["isn't", 'isn’t'] }
       ],
       subjectColumns: ['PC', 'EN', 'MA'],
       rowNumbers: [2, 3],
-      globalRowNumbers: [],
       rows: [
-        { rowNumber: 2, primeText: '臺灣', matchText: ['台灣'], enabled: true, global: false },
-        { rowNumber: 3, primeText: 'is not', matchText: ["isn't", 'isn’t'], enabled: true, global: false }
+        { rowNumber: 2, primeText: '臺灣', matchText: ['台灣'], enabled: true },
+        { rowNumber: 3, primeText: 'is not', matchText: ["isn't", 'isn’t'], enabled: true }
       ]
     })
   })
@@ -48,33 +46,17 @@ describe('完整／部分答案對答分頁解析（sc-126462）', () => {
     expect(rules).toEqual([])
     expect(rulesV1).toEqual([])
     expect(rowNumbers).toEqual([])
-    expect(rows).toEqual([{ rowNumber: 2, primeText: '臺灣', matchText: ['台灣'], enabled: false, global: false }])
+    expect(rows).toEqual([{ rowNumber: 2, primeText: '臺灣', matchText: ['台灣'], enabled: false }])
   })
 
-  it('全域替換勾了的列放進 globalRules，不算科目欄、也不放進 v1', () => {
-    const sheet = [
-      ['enabled', '全域替換', '國文', '英文', '標準答案', '輸入答案'],
-      ['TRUE', 'TRUE', 'TRUE', 'FALSE', '濕', '溼'],
-      ['TRUE', 'FALSE', 'TRUE', 'TRUE', '臺', '台'],
-      ['TRUE', '', 'TRUE', 'TRUE', '周期', '週期'],
-      ['FALSE', 'TRUE', 'TRUE', 'TRUE', '萊茵', '萊因']
-    ]
-    const parsed = parseMatchSheet(sheet)
-    expect(parsed.rules).toEqual([{ primeText: '臺', matchText: ['台'] }, { primeText: '周期', matchText: ['週期'] }])
-    expect(parsed.globalRules).toEqual([{ primeText: '濕', matchText: ['溼'], subjects: ['PC'] }])
-    expect(parsed.rulesV1).toEqual([{ primeText: '臺', matchText: ['台'] }, { primeText: '周期', matchText: ['週期'] }])
-    expect(parsed.subjectColumns).toEqual(['PC', 'EN'])
-    expect(parsed.rowNumbers).toEqual([3, 4])
-    expect(parsed.globalRowNumbers).toEqual([2])
-    expect(parsed.rows.map(({ rowNumber, enabled, global }) => [rowNumber, enabled, global])).toEqual([[2, true, true], [3, true, false], [4, true, false], [5, false, true]])
-  })
-
-  it('全域替換欄填錯時列出要改的地方，當成沒勾', () => {
+  it.each([
+    ['中文表頭「全域替換」', ['enabled', '全域替換', '國文', '標準答案', '輸入答案'], [['TRUE', 'TRUE', 'TRUE', '濕', '溼']]],
+    ['英文表頭 GLOBAL', ['enabled', 'GLOBAL', 'PC', 'STANDARD', 'INPUT'], [['', '全域替換', '國文', '標準答案', '輸入答案'], ['TRUE', 'TRUE', 'TRUE', '濕', '溼']]]
+  ])('還留著已拿掉的全域替換欄（%s）：不解析，請編輯搬到通用寫法互換', (_, header, rows) => {
     const problems = []
-    const { rules, globalRules } = parseMatchSheet([['enabled', '全域替換', '國文', '標準答案', '輸入答案'], ['TRUE', '是', 'TRUE', '濕', '溼']], problems)
-    expect(problems).toEqual([{ location: 'B2（第 2 列「濕」的「全域替換」欄）', text: '填的是「是」，這一格只能打勾或不打勾。' }])
-    expect(globalRules).toEqual([])
-    expect(rules).toEqual([{ primeText: '濕', matchText: ['溼'] }])
+    const parsed = parseMatchSheet([header, ...rows], problems)
+    expect(problems).toEqual([{ location: 'B1', text: ' 是「全域替換」欄，這一欄已經拿掉：任何詞裡都能互換的寫法請寫在「通用寫法互換」分頁。請把這一欄勾了的列搬過去，再刪掉這一欄。' }])
+    expect(parsed.rules).toEqual([])
   })
 
   it('各科都不勾但 enabled 的列帶空的 subjects：不帶科目時仍套用，帶科目時都不套用', () => {
@@ -102,25 +84,23 @@ describe('完整／部分答案對答分頁解析（sc-126462）', () => {
   })
 
   describe('兩列表頭：英文欄位ID＋中文說明（kb-1002894）', () => {
-    const keyHeader = ['enabled', 'GLOBAL', 'PC', 'EN', 'MA', 'NA', 'SO', 'STANDARD', 'INPUT', '', '']
-    const description = ['', '全域替換', '國文', '英文', '數學', '自然', '社會', '正規化答案', '輸入答案', '', '']
+    const keyHeader = ['enabled', 'PC', 'EN', 'MA', 'NA', 'SO', 'STANDARD', 'INPUT', '', '']
+    const description = ['', '國文', '英文', '數學', '自然', '社會', '正規化答案', '輸入答案', '', '']
 
     it('照英文ID解析，中文說明可以隨意改，資料從第 3 列起、列號照表上', () => {
       const sheet = [
         keyHeader,
         description,
-        ['TRUE', 'FALSE', 'TRUE', 'FALSE', 'TRUE', 'TRUE', 'TRUE', 'is not', "isn't", 'isn’t'],
-        ['', '', '', '', '', '', '', '', ''],
-        ['TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '濕', '溼']
+        ['TRUE', 'TRUE', 'FALSE', 'TRUE', 'TRUE', 'TRUE', 'is not', "isn't", 'isn’t'],
+        ['', '', '', '', '', '', '', ''],
+        ['TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '濕', '溼']
       ]
       const problems = []
       const parsed = parseMatchSheet(sheet, problems)
       expect(problems).toEqual([])
       expect(parsed.subjectColumns).toEqual(['PC', 'EN', 'MA', 'NA', 'SO'])
-      expect(parsed.rules).toEqual([{ primeText: 'is not', matchText: ["isn't", 'isn’t'], subjects: ['PC', 'MA', 'NA', 'SO'] }])
-      expect(parsed.globalRules).toEqual([{ primeText: '濕', matchText: ['溼'] }])
-      expect(parsed.rowNumbers).toEqual([3])
-      expect(parsed.globalRowNumbers).toEqual([5])
+      expect(parsed.rules).toEqual([{ primeText: 'is not', matchText: ["isn't", 'isn’t'], subjects: ['PC', 'MA', 'NA', 'SO'] }, { primeText: '濕', matchText: ['溼'] }])
+      expect(parsed.rowNumbers).toEqual([3, 5])
     })
 
     it('ENABLED 大寫、小寫都認得；勾選格填錯時訊息寫科目名稱', () => {
@@ -133,7 +113,7 @@ describe('完整／部分答案對答分頁解析（sc-126462）', () => {
     it('英文ID被改掉或打錯時不解析，指出是哪一格', () => {
       const problems = []
       const parsed = parseMatchSheet([['enabled', 'MATH', 'STANDARD', 'INPUT'], ['', '數學', '標準答案', '輸入答案'], ['TRUE', 'TRUE', '甲', 'A']], problems)
-      expect(problems).toEqual([{ location: 'B1', text: ' 的英文欄位ID「MATH」不認得，只能填 ENABLED、GLOBAL、PC、EN、MA、NA、SO、STANDARD、INPUT。請改回原本的表頭；不確定的話請找工程。' }])
+      expect(problems).toEqual([{ location: 'B1', text: ' 的英文欄位ID「MATH」不認得，只能填 ENABLED、PC、EN、MA、NA、SO、STANDARD、INPUT。請改回原本的表頭；不確定的話請找工程。' }])
       expect(parsed.rules).toEqual([])
     })
 

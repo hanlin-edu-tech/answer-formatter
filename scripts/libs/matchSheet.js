@@ -11,7 +11,6 @@ const IGNORED_COLUMNS = ['reload']
 const STANDARD_KEY = 'STANDARD'
 const HEADER_KEYS = {
   ENABLED: ENABLED_COLUMN,
-  GLOBAL: '全域替換',
   // 換成科目名稱：給編輯看的訊息寫科目名稱，輸出時再換回代碼
   PC: subjectName('PC'),
   EN: subjectName('EN'),
@@ -23,8 +22,10 @@ const HEADER_KEYS = {
 }
 // 英文ID的別名：enabled 原本就是英文欄名，照舊接受
 const KEY_ALIASES = { [ENABLED_COLUMN]: 'ENABLED' }
-// 部分答案對答表的設定欄：勾了的列輸出成 matchTable 的 variantMatch，在完整答案對答之前套用，表上所有字串也先套用
-const GLOBAL_COLUMN = HEADER_KEYS.GLOBAL
+// 已拿掉的「全域替換」欄（英文ID GLOBAL）：通用寫法改回獨立分頁（通用寫法互換），編輯偏好單獨一張工作表。
+// 表上還有這一欄時擋下，請編輯把勾了的列搬過去，不默默當成一般的列
+const RETIRED_GLOBAL = { key: 'GLOBAL', label: '全域替換' }
+const VARIANT_SHEET_LABEL = '通用寫法互換'
 const VALUES = { TRUE: true, FALSE: false, Y: true, N: false }
 
 const __cell = (row, index) => (row?.[index] ?? '').toString().trim()
@@ -46,6 +47,14 @@ const __header = (sheet, firstIndex, problems) => {
   const first = sheet[firstIndex]
   const headerRowNumber = firstIndex + 1
   const keys = first.map((_, i) => __cell(first, i)).map(key => KEY_ALIASES[key] ?? key)
+  const globalIndex = keys.findIndex(key => key === RETIRED_GLOBAL.key || key === RETIRED_GLOBAL.label)
+  if (globalIndex >= 0) {
+    problems.push({
+      location: cellOf(globalIndex, headerRowNumber),
+      text: ` 是「${RETIRED_GLOBAL.label}」欄，這一欄已經拿掉：任何詞裡都能互換的寫法請寫在「${VARIANT_SHEET_LABEL}」分頁。請把這一欄勾了的列搬過去，再刪掉這一欄。`
+    })
+    return null
+  }
   if (!keys.includes(STANDARD_KEY)) {
     if (keys.includes(PRIME_COLUMN)) return { header: first, headerRowNumber, dataStart: firstIndex + 1 }
     problems.push({ location: `第 ${headerRowNumber} 列`, text: `（表頭）找不到「${PRIME_COLUMN}」欄（英文表頭是 ${STANDARD_KEY}），請改回原本的表頭；不確定的話請找工程。` })
@@ -73,22 +82,21 @@ const __header = (sheet, firstIndex, problems) => {
 /**
  * @description 解析完整／部分答案對答分頁，回傳給新版 SDK（v2）與舊版 SDK（v1）的規則列。
  * - 表頭：兩列表頭（英文欄位ID＋中文說明，見 HEADER_KEYS）或單列中文表頭，都要有「標準答案」欄；
- *   「標準答案」之前為 enabled、全域替換與各科勾選欄，之後為輸入答案。
- *   enabled 為 FALSE 的列不輸出；各科都勾的列不帶 subjects，否則帶勾選的科目；
- *   全域替換勾了的列放進 globalRules，其餘放進 rules
+ *   「標準答案」之前為 enabled 與各科勾選欄，之後為輸入答案。
+ *   enabled 為 FALSE 的列不輸出；各科都勾的列不帶 subjects，否則帶勾選的科目
  * - 找不到表頭時不解析、把問題加到 problems（kb-1002894）：以前當成沒有表頭、不分科的舊格式，
  *   表頭被改名時會默默產出錯的表
- * v1 不帶科目資訊，輸出 rules 的所有列（不含全域替換），舊版 SDK 行為不變。
- * 另回傳給編輯看的訊息要用的列號（不寫進 matchTable）：rowNumbers、globalRowNumbers 分別與 rules、globalRules
- * 一一對應；rows 為所有規則列（含停用的列，enabled 為 false；global 表示勾了全域替換）。
+ * 完整、部分答案對答與通用寫法互換分頁都用這個格式。v1 不帶科目資訊，輸出所有 enabled 的列，舊版 SDK 行為不變。
+ * 另回傳給編輯看的訊息要用的列號（不寫進 matchTable）：rowNumbers 與 rules 一一對應；rows 為所有規則列
+ * （含停用的列，enabled 為 false）。
  * 勾選格填錯、科目欄重複時把問題（{ location, text }，見 editorMessages）加到 problems，由呼叫端擋下上傳；
  * 為了一次列出所有問題，填錯的勾選格當成空白、重複的科目欄只用第一欄，繼續解析（kb-1005461）。
  * @param {string[][]} sheet
  * @param {{ location: string, text: string }[]} [problems]
- * @returns {{ rules: object[], globalRules: object[], rulesV1: object[], subjectColumns: string[], rowNumbers: number[], globalRowNumbers: number[], rows: { rowNumber: number, primeText: string, matchText: string[], enabled: boolean, global: boolean }[] }}
+ * @returns {{ rules: object[], rulesV1: object[], subjectColumns: string[], rowNumbers: number[], rows: { rowNumber: number, primeText: string, matchText: string[], enabled: boolean }[] }}
  */
 const parseMatchSheet = (sheet = [], problems = []) => {
-  const empty = { rules: [], globalRules: [], rulesV1: [], subjectColumns: [], rowNumbers: [], globalRowNumbers: [], rows: [] }
+  const empty = { rules: [], rulesV1: [], subjectColumns: [], rowNumbers: [], rows: [] }
   const firstIndex = sheet.findIndex(row => !__isBlank(row || []))
   if (firstIndex < 0) return empty
   const found = __header(sheet, firstIndex, problems)
@@ -97,7 +105,6 @@ const parseMatchSheet = (sheet = [], problems = []) => {
   const primeIndex = header.findIndex((_, i) => __cell(header, i) === PRIME_COLUMN)
 
   let enabledIndex = -1
-  let globalIndex = -1
   const subjectColumns = []
   const duplicates = {}
   for (let i = 0; i < primeIndex; i++) {
@@ -105,10 +112,6 @@ const parseMatchSheet = (sheet = [], problems = []) => {
     if (label === '' || IGNORED_COLUMNS.includes(label)) continue
     if (label === ENABLED_COLUMN) {
       enabledIndex = i
-      continue
-    }
-    if (label === GLOBAL_COLUMN) {
-      globalIndex = i
       continue
     }
     // 科目一律輸出代碼（數學 → MA，kb-1006085）；表頭寫名稱或代碼都可以
@@ -129,8 +132,6 @@ const parseMatchSheet = (sheet = [], problems = []) => {
 
   const rules = []
   const rowNumbers = []
-  const globalRules = []
-  const globalRowNumbers = []
   const rows = []
   sheet.slice(dataStart).forEach((row, rowIndex) => {
     if (__isBlank(row || [])) return
@@ -148,22 +149,16 @@ const parseMatchSheet = (sheet = [], problems = []) => {
       return null
     }
     const enabled = enabledIndex < 0 || flag(enabledIndex, ENABLED_COLUMN) !== false
-    const global = globalIndex >= 0 && flag(globalIndex, GLOBAL_COLUMN) === true
     // 訊息用表頭上寫的科目（國文或 PC），輸出用代碼
     const checked = subjectColumns.filter(({ index, label }) => flag(index, label) === true).map(({ subject }) => subject)
-    rows.push({ rowNumber, ...rule, enabled, global })
+    rows.push({ rowNumber, ...rule, enabled })
     if (!enabled) return
     if (checked.length < subjectColumns.length) rule.subjects = checked
-    if (global) {
-      globalRules.push(rule)
-      globalRowNumbers.push(rowNumber)
-    } else {
-      rules.push(rule)
-      rowNumbers.push(rowNumber)
-    }
+    rules.push(rule)
+    rowNumbers.push(rowNumber)
   })
   const rulesV1 = rules.map(({ primeText, matchText }) => ({ primeText, matchText }))
-  return { rules, globalRules, rulesV1, subjectColumns: subjectColumns.map(({ subject }) => subject), rowNumbers, globalRowNumbers, rows }
+  return { rules, rulesV1, subjectColumns: subjectColumns.map(({ subject }) => subject), rowNumbers, rows }
 }
 
-module.exports = { parseMatchSheet, GLOBAL_COLUMN, HEADER_KEYS }
+module.exports = { parseMatchSheet, HEADER_KEYS, VARIANT_SHEET_LABEL }

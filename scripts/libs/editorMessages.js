@@ -10,14 +10,13 @@ const SHEET_LABELS = {
   settings: '設定表',
   fullMatch: '完整答案對答',
   partialMatch: '部分答案對答',
-  // 全域替換的列（matchTable 的 variantMatch）在部分答案對答分頁上
-  variantMatch: '部分答案對答'
+  variantMatch: '通用寫法互換'
 }
 const SHEET_GID_KEYS = {
   settings: 'FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS',
   fullMatch: 'FORMAT_RULE_SHEET_GID_FULL_MATCH',
   partialMatch: 'FORMAT_RULE_SHEET_GID_PARTIAL_MATCH',
-  variantMatch: 'FORMAT_RULE_SHEET_GID_PARTIAL_MATCH'
+  variantMatch: 'FORMAT_RULE_SHEET_GID_VARIANT_MATCH'
 }
 const MODE_LABELS = { TEST: '測試機', PROD: '正式機' }
 
@@ -88,7 +87,13 @@ const renderProblem = ({ sheet, location = '', text }, sheetNames) => `「${shee
 const NOT_UPLOADED = '更新失敗，這次沒有上傳。'
 
 // 成功訊息，例：'更新完成（2026-11-02 10:30），測試機已套用。'
-const successMessage = (updateTime, mode = getConfig().MODE) => `更新完成（${taipeiTime(updateTime)}），${MODE_LABELS[mode] || '測試機'}已套用。`
+// 有放置建議（見 placementAdvice.js）時接在後面逐條列出；已經上傳，建議由編輯判斷要不要改
+const successMessage = (updateTime, mode = getConfig().MODE, advice = [], sheetNames) => {
+  const done = `更新完成（${taipeiTime(updateTime)}），${MODE_LABELS[mode] || '測試機'}已套用。`
+  if (!advice.length) return done
+  const lines = advice.map((item, i) => `${i + 1}. ${renderProblem(item, sheetNames)}`)
+  return `${done}\n下面 ${lines.length} 個地方放在別張表會判得更準，請確認：\n${lines.join('\n')}`
+}
 
 /**
  * @description job 失敗時給編輯看的訊息。

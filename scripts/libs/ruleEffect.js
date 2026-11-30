@@ -1,8 +1,8 @@
 const { subjectName } = require('./formatterSettings')
 
-const KINDS = { variantMatch: '部分答案對答表（全域替換）', fullMatch: '完整答案對答表', partialMatch: '部分答案對答表' }
-// 遠端表沒有全域替換的列時 SDK 沿用內建表，命中的不一定是表上的列
-const VARIANT_LABEL = '全域替換'
+const KINDS = { variantMatch: '通用寫法互換表', fullMatch: '完整答案對答表', partialMatch: '部分答案對答表' }
+// 通用寫法分頁沒有規則時 SDK 沿用內建表，命中的不一定是表上的列
+const VARIANT_LABEL = '通用寫法互換'
 // 提醒裡的規則名稱，對齊設定表的規則名稱；synonymsFormatter 改列出命中的對答表寫法（見 __tableLines）
 const STEP_LABELS = {
   fullwidthFormatter: '全形轉半形',
