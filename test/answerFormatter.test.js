@@ -465,6 +465,16 @@ describe('answerFormatter', () => {
       for (const [number, chinese] of cases) expect([number, chinese, answerFormatter.equals(number, chinese)]).toEqual([number, chinese, true])
     })
 
+    it('阿拉伯數字配單位也轉，和國字寫法互通', () => {
+      answerFormatter.matchTable = on
+      const cases = [['5萬', '五萬'], ['5萬', '50000'], ['3億', '三億'], ['25萬', '二十五萬'], ['2萬5千', '25000'], ['2萬5000', '兩萬五千'],
+        ['2千5百', '2500'], ['1萬5', '一萬五'], ['負5萬', '-50000']]
+      for (const [left, right] of cases) expect([left, right, answerFormatter.equals(left, right)]).toEqual([left, right, true])
+      // 沒有單位的阿拉伯數字、超過 4 位或 0 開頭的段、小數配萬（2.75萬）不轉
+      for (const text of ['25', '05萬', '12000萬', '2.75萬', '5萬5萬']) expect(answerFormatter.format(text)).toBe(text)
+      expect(answerFormatter.equals('5萬人', '50000人')).toBe(false)
+    })
+
     it('含其他字或寫法不完整時不轉', () => {
       answerFormatter.matchTable = on
       for (const [standard, answer] of [['三心二意', '3心2意'], ['30:7', '三十：七'], ['24小時', '二十四小時'], ['0.5', '二分之一']]) {
