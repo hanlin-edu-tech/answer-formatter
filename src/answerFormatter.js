@@ -3,6 +3,7 @@ const api = require('./libs/api')
 const allFormatters = require('./libs/formatters')
 const latex = require('./libs/latex')
 const subjects = require('./libs/subjects')
+const questionText = require('./libs/questionText')
 const trueFalse = require('./libs/trueFalse')
 const defaultTable = require('./data/matchTable.json')
 
@@ -55,8 +56,10 @@ const withDefaultVariantMatch = function (remoteTable) {
 	return { ...remoteTable, variantMatch: defaultTable.variantMatch }
 }
 
-// options.subject 可傳總庫科目代碼（見 libs/subjects），進入流程前先轉成設定表的科目名稱
+// options.subject 可傳總庫科目代碼（見 libs/subjects），進入流程前先轉成設定表的科目名稱；
+// options.stem、preamble（題目文字）先判斷好依題目決定的規則（見 libs/questionText）
 const __withSubject = function (options) {
+	options = questionText.withQuestionText(options)
 	if (options?.subject === undefined || options.subject === null) return options
 	const subject = subjects.normalize(options.subject)
 	return subject === options.subject ? options : { ...options, subject }
@@ -110,14 +113,6 @@ const __structuralEquals = function (standard, answer, options) {
 	return joined === target || runFormatters(joined) === target || runFormatters(multi.rawPieces.join('')) === target
 }
 
-// 題目文字（題幹、大題說明，HTML）有沒有「因式分解」：有才把 options.factorOrder 設成 true（kb-1008098）。
-// 先去掉 HTML 標籤與空白，「<span>因式</span>分解」也找得到
-const __FACTOR_KEYWORD = '因式分解'
-const hasFactorKeyword = function (...texts) {
-	return texts.some(text => typeof text === 'string' && text.includes('分解') &&
-		text.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/g, '').includes(__FACTOR_KEYWORD))
-}
-
 const answerFormatter = {
 	mode: MODE,
 	version: VERSION,
@@ -137,10 +132,10 @@ const answerFormatter = {
 	 * 最後依各科開關標準化答案結構（多答案順序、±、括號因式，見 formatters.formatStructure），
 	 * 不分順序或有 ± 時多個答案會排序後以「、」接成一串。
 	 * subject 可傳科目名稱，或總庫科目代碼（例：'J-MA'，多個代碼可用陣列或逗號分隔，取第一個對應得到的）。
-	 * factorOrder：這題可以交換一組一組括號的順序（題目有「因式分解」，用 hasFactorKeyword() 判斷）；沒帶時
-	 * 即使設定表勾了「一組一組括號順序可互換」也不換（kb-1008098）。
+	 * stem、preamble：該小題的題幹與大題說明（可為 HTML）。題目有「因式分解」時，設定表勾了「一組一組括號順序可互換」
+	 * 才會交換括號順序；沒帶題目文字時不換（kb-1008098，見 libs/questionText）。
 	 * @param {string} answer 
-	 * @param {{ subject?: string|string[], factorOrder?: boolean }} [options]
+	 * @param {{ subject?: string|string[], stem?: string, preamble?: string }} [options]
 	 * @returns {string}
 	 */
 	format(answer, options) {
@@ -150,14 +145,6 @@ const answerFormatter = {
 		const result = runFormatters(answer)
 		return allFormatters.formatStructure(answer, result, runFormatters, options, switches) ?? result
 	},
-
-	/**
-	 * @description 題目文字有沒有「因式分解」，有的話對答時帶 options.factorOrder: true（kb-1008098）。
-	 * 傳該小題題幹與大題說明（可為 HTML，標籤會先去掉）；只看傳入的文字，不會另外讀題目
-	 * @param {...string} texts
-	 * @returns {boolean}
-	 */
-	hasFactorKeyword,
 
 	/**
 	 * @description 與 format() 走同一條流程，並回報答案觸發了哪些正規化規則。
