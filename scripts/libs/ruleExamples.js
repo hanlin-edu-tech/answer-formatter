@@ -91,8 +91,8 @@ const checkRuleExamples = (sdk, matchTable = {}, sheet = []) => {
     }
     return tables[key]
   }
-  // 範例一律當成「題目有因式分解」比：一組一組括號順序可互換要帶 factorOrder 才生效（kb-1008098）；舊版 SDK 不認得這個選項，照舊
-  const optionsOf = subject => subject ? { subject, factorOrder: true } : { factorOrder: true }
+  // 範例一律當成題目有「因式分解」比：一組一組括號順序可互換只在這種題目生效（kb-1008098）；舊版 SDK 不認得 stem，照舊
+  const optionsOf = subject => ({ ...(subject ? { subject } : {}), stem: '因式分解' })
   const judge = (name, enabled, a, b) => {
     sdk.matchTable = tableWith(name, enabled)
     const subject = subjectFor(name)

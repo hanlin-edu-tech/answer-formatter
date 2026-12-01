@@ -486,7 +486,7 @@ describe('answerFormatter', () => {
 
     it('數學科括號裡是數字時不拿，其他代號照拿', () => {
       answerFormatter.matchTable = table()
-      const math = { subject: '數學', factorOrder: true }
+      const math = { subject: '數學', stem: '<p>因式分解</p>' }
       expect(answerFormatter.equals('(A)', 'A', math)).toBe(true)
       expect(answerFormatter.equals('(A)、(B)', 'A、B', math)).toBe(true)
       expect(answerFormatter.equals('(子)', '子', math)).toBe(true)
@@ -1682,7 +1682,7 @@ describe('分科規則表中的英文引號與數學答案結構', () => {
     const chinese = { subject: '國文' }
     expect(answerFormatter.equals('甲、乙', '乙、甲', chinese)).toBe(true)
     expect(answerFormatter.equals('±3', '3，-3', chinese)).toBe(true)
-    expect(answerFormatter.equals('(x+1)(x-2)', '(x-2)(x+1)', { ...chinese, factorOrder: true })).toBe(true)
+    expect(answerFormatter.equals('(x+1)(x-2)', '(x-2)(x+1)', { ...chinese, stem: '<p>因式分解</p>' })).toBe(true)
   })
 
   it('數學科 ± 展開成正負兩個答案', () => {
@@ -1692,7 +1692,7 @@ describe('分科規則表中的英文引號與數學答案結構', () => {
   })
 
   it('只交換完整括號因式的順序，不交換加減項', () => {
-    const math = { subject: '數學', factorOrder: true }
+    const math = { subject: '數學', stem: '<p>因式分解</p>' }
     expect(answerFormatter.equals('(x+1)(x-2)', '(x-2)(x+1)', math)).toBe(true)
     expect(answerFormatter.equals('x+1', '1+x', math)).toBe(false)
     expect(answerFormatter.equals('(x+1)(x-2)', '(x+1)+(x-2)', math)).toBe(false)
@@ -1704,7 +1704,7 @@ describe('分科規則表中的英文引號與數學答案結構', () => {
     expect(answerFormatter.format('丙、甲、乙', math)).toBe(answerFormatter.format('甲、乙、丙', math))
     expect(answerFormatter.format('5，-3', math)).toBe('-3、5')
     expect(answerFormatter.format('±3', math)).toBe('-3、3')
-    expect(answerFormatter.format('(x-2)(x+1)', { ...math, factorOrder: true })).toBe('(x+1)(x-2)')
+    expect(answerFormatter.format('(x-2)(x+1)', { ...math, stem: '<p>因式分解</p>' })).toBe('(x+1)(x-2)')
     expect(answerFormatter.format('(x-2)(x+1)', math)).toBe('(x-2)(x+1)')
     expect(answerFormatter.format('(4,8)', math)).toBe('(4,8)')
     // 不帶科目或沒勾答案結構規則的科目不改寫結構
@@ -1794,9 +1794,9 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.equals('甲', '甲、', subject)).toBe(false)
   })
 
-  it('一組一組括號順序可互換要帶 factorOrder（題目有「因式分解」）才生效（kb-1008098）', () => {
+  it('一組一組括號順序可互換只在題目有「因式分解」時生效（kb-1008098）', () => {
     answerFormatter.matchTable = tableWith({ mathFactorOrder: true, answerOrder: true })
-    const factor = { ...subject, factorOrder: true }
+    const factor = { ...subject, stem: '<p>因式分解</p>' }
     for (const [standard, student, withKeyword, without] of [
       ['(x^2+4x+5)(x^2-4x+5)', '(x^2-4x+5)(x^2+4x+5)', true, false],
       ['(3x+1)(3x-1)', '(3x-1)(3x+1)', true, false],
@@ -1817,14 +1817,18 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.explain('(x-2)(x+1)', subject).normalized).toBe('(x-2)(x+1)')
   })
 
-  it('hasFactorKeyword 在題幹或大題說明找「因式分解」，HTML 標籤切開也找得到（kb-1008098）', () => {
-    expect(answerFormatter.hasFactorKeyword('<p>將 x^2-1 因式分解</p>')).toBe(true)
-    expect(answerFormatter.hasFactorKeyword('<p>x^2-1</p>', '<p>因式分解下列各式：</p>')).toBe(true)
-    expect(answerFormatter.hasFactorKeyword('<span>因式</span>分解')).toBe(true)
-    expect(answerFormatter.hasFactorKeyword('因式&nbsp;分解')).toBe(true)
-    expect(answerFormatter.hasFactorKeyword('<p>請依序寫出</p>', undefined, null)).toBe(false)
-    expect(answerFormatter.hasFactorKeyword('質因數分解')).toBe(false)
-    expect(answerFormatter.hasFactorKeyword()).toBe(false)
+  it('題幹或大題說明有「因式分解」才換括號順序，HTML 標籤切開也找得到（kb-1008098）', () => {
+    answerFormatter.matchTable = tableWith({ mathFactorOrder: true })
+    const swapped = options => answerFormatter.equals('(x+1)(x-2)', '(x-2)(x+1)', { ...subject, ...options })
+    expect(swapped({ stem: '<p>將 x^2-x-2 因式分解</p>' })).toBe(true)
+    expect(swapped({ stem: '<p>x^2-x-2</p>', preamble: '<p>因式分解下列各式：</p>' })).toBe(true)
+    expect(swapped({ stem: '<span>因式</span>分解' })).toBe(true)
+    expect(swapped({ stem: '因式&nbsp;分解' })).toBe(true)
+    expect(swapped({ stem: '<p>請依序寫出</p>', preamble: null })).toBe(false)
+    expect(swapped({ stem: '質因數分解' })).toBe(false)
+    expect(swapped({})).toBe(false)
+    // 呼叫端不能直接指定結果，只能傳題目文字
+    expect(swapped({ factorOrder: true })).toBe(false)
   })
 
   it('對答表刪掉分隔號後的整段結果也照括號因式順序排序', () => {
@@ -1832,7 +1836,7 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
       fullMatch: [], partialMatch: [{ primeText: '', matchText: ['、'] }], ruleSubjects: ['自然'],
       subjects: { 自然: { formatters: { mathFactorOrder: true } } }
     }
-    const science = { subject: '自然', factorOrder: true }
+    const science = { subject: '自然', stem: '<p>因式分解</p>' }
     expect(answerFormatter.equals('(甲)(丙)', '(甲)、(丙)', science)).toBe(true)
     expect(answerFormatter.equals('(甲)(丙)', '（甲）、（丙）', science)).toBe(true)
     expect(answerFormatter.equals('(甲)(丙)', '(丙)、(甲)', science)).toBe(true)
