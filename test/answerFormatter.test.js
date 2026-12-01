@@ -1834,7 +1834,34 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     // 開頭的 ± 展開成正數時本來就不帶 +，不必勾這條
     answerFormatter.matchTable = tableWith({ mathPlusMinus: true })
     expect(answerFormatter.equals('±3', '3，-3', subject)).toBe(true)
-    expect(answerFormatter.equals('x±3', 'x+3、x-3', subject)).toBe(true)
+    expect(answerFormatter.equals('-±3', '-3', subject)).toBe(false)
+  })
+
+  it('± 只有在開頭才展開，中間的 ± 照一般文字比（kb-1008093）', () => {
+    answerFormatter.matchTable = tableWith({ answerOrder: true, separatorInterchange: true, mathPlusMinus: true })
+    const cases = [
+      ['±3', '3、-3', true],
+      ['±3', '3或-3', true],
+      ['±2√3', '2√3、-2√3', true],
+      ['±3、5', '5、3、-3', true],
+      ['\\pm\\frac{1}{5}', '1/5,-1/5', true],
+      ['3±√3', '3±√3', true],
+      ['3±√3', '3+√3、3-√3', false],
+      ['3±√3', '3+√3,3-√3', false],
+      ['3±√3', '3+√3或3-√3', false],
+      ['x=±2', 'x=+2、x=-2', false],
+      ['x=±2', 'x=2', false],
+      ['(1.500±0.079)g/cm3', '1.500+0.079g/cm3', false]
+    ]
+    for (const [standard, student, expected] of cases) {
+      expect([standard, student, answerFormatter.equals(standard, student, subject)]).toEqual([standard, student, expected])
+    }
+    // 開頭有 ± 時 format() 也把「或」「,」當分隔號，和 equals() 一致
+    expect(answerFormatter.format('±2i或±2', subject)).toBe('-2、-2i、2、2i')
+    expect(answerFormatter.format('1，±2i', subject)).toBe('-2i、1、2i')
+    // 中間有 ± 時「或」是普通字，不拆
+    expect(answerFormatter.format('3±√3或4', subject)).toBe('3±√3或4')
+    expect(answerFormatter.format('x±3', subject)).toBe('x±3')
   })
 
   it('括號裡的逗號與千分位不是分隔號', () => {

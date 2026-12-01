@@ -540,40 +540,37 @@ const __parenthesizedFactors = function (answer) {
 	return factors.length > 1 ? factors : null
 }
 
+// ± 只有在一段答案的開頭才展開成正、負兩個答案（±3 → 3、-3）；中間的 ± 不展開（3±√3、x=±2、測量值 1.50±0.08），
+// 照一般文字比（kb-1008093）。展開成正數時不留 +，不受 leadingPlusOptional 影響
 const __expandPlusMinus = function (answer) {
-	const count = [...answer].filter(char => char === '±').length
-	if (!count) return [answer]
-	if (count > 4) return null
-	let values = [answer]
-	for (let i = 0; i < count; i++) {
-		const next = []
-		for (const value of values) {
-			const index = value.indexOf('±')
-			// 開頭的 ± 展開成正數時不留 +（±3 → 3、-3），不受 leadingPlusOptional 影響
-			next.push(value.slice(0, index) + (index === 0 ? '' : '+') + value.slice(index + 1))
-			next.push(value.slice(0, index) + '-' + value.slice(index + 1))
-		}
-		values = next
-	}
-	return values
+	if (!answer.startsWith('±')) return [answer]
+	const rest = answer.slice(1)
+	return [rest, '-' + rest]
+}
+// 比對對象有沒有開頭是 ± 的答案：拆段（「、」「,」「，」「或」都當分隔號）後各段跑一般 formatter，再看開頭（kb-1008093）
+const __hasLeadingPlusMinus = function (answer, runFormatters) {
+	const text = `${answer ?? ''}`
+	if (!text.includes('±') && !text.includes('\\pm')) return false
+	return __splitOutsideBrackets(text, (char, i) => char === '、' || char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i)))
+		.some(piece => runFormatters(piece).startsWith('±'))
 }
 
 // 答案結構（kb-1005031）：答案依括號外的「、」拆成多段（分隔號互通開著時「,」「，」已由 separatorInterchange
 // 換成「、」），各段分別跑一般 formatter，再依開關標準化：
 // - 多個答案順序可互換（answerOrder）：各段不分順序
-// - ± 可視同正負兩個答案（mathPlusMinus）：± 展開成正負兩個答案，展開後一律不分順序，不看 answerOrder；
-//   比對對象含 ± 時「,」「，」「或」也當分隔號，不看分隔號互通（±3＝3，-3＝-3,3＝3或-3）；
-//   其他時候「或」是普通字（「或許」不拆）
+// - ± 可視同正負兩個答案（mathPlusMinus）：開頭的 ± 展開成正負兩個答案，展開後一律不分順序，不看 answerOrder；
+//   比對對象有開頭是 ± 的答案時「,」「，」「或」也當分隔號，不看分隔號互通（±3＝3，-3＝-3,3＝3或-3）；
+//   其他時候「或」是普通字（「或許」不拆）。中間的 ± 不展開（3±√3 ≠ 3+√3、3-√3，kb-1008093）
 // - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序
 // 各科由開關決定，不再只限國文、數學。
 /**
  * @param {string} answer - 原始答案（還沒跑 formatter）
  * @param {(text: string) => string} runFormatters - 以同樣設定跑一般 formatter（含 separatorInterchange、對答表）
  * @param {object} switches - 該科實際的開關
- * @param {{ plusMinus?: boolean }} [options] - plusMinus：比對對象含 ±，「,」「，」「或」也當分隔號
+ * @param {{ plusMinus?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號
  * @returns {{ pieces: string[], values: string[], unordered: boolean, plusMinus: boolean }|null}
  *   pieces：拆開後各段跑過一般 formatter 的結果；values：再經 ± 展開、去開頭 +、因式排序的結果。
- *   拆不開（分隔號前後是空的）或 ± 太多時回傳 null
+ *   拆不開（分隔號前後是空的）時回傳 null
  */
 const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false } = {}) {
 	const text = switches.separatorInterchange === true ? separatorInterchange(`${answer ?? ''}`) : `${answer ?? ''}`
@@ -593,7 +590,6 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 	const values = []
 	for (const piece of pieces) {
 		const expanded = switches.mathPlusMinus === true ? __expandPlusMinus(piece) : [piece]
-		if (!expanded) return null
 		if (expanded.length > 1) plusMinus = true
 		values.push(...expanded)
 	}
@@ -609,7 +605,9 @@ const __normalizeValue = function (value, switches) {
 // format() 用：有多段、± 展開或因式排序時，回傳標準化後以「、」接成的字串（不分順序時先排序）；
 // 沒有需要改寫的結構時回傳 null，format() 沿用一般 formatter 的結果（整段的對答表改寫得以保留）
 const __formatStructure = function (answer, formatted, runFormatters, options, switches) {
-	const parsed = __parseStructure(answer, runFormatters, switches)
+	// 有開頭是 ± 的答案時「,」「，」「或」也當分隔號，和 equals() 一致（±2i或±2 → 四個答案）
+	const plusMinusSeparators = switches.mathPlusMinus === true && __hasLeadingPlusMinus(answer, runFormatters)
+	const parsed = __parseStructure(answer, runFormatters, switches, { plusMinus: plusMinusSeparators })
 	if (!parsed) return null
 	const { pieces, values, unordered, plusMinus } = parsed
 	// 照順序比、沒有 ± 且各段沒被改寫時不算結構：沿用整段結果，部分答案對答「（刪除）← 、」這類列照常生效。
@@ -694,6 +692,7 @@ formatters.switches = (answerFormatter, options) => __profile(answerFormatter, o
 formatters.formatStructure = (answer, formatted, runFormatters, options, switches) => __formatStructure(answer, formatted, runFormatters, options, switches)
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）
 formatters.parseStructure = (answer, runFormatters, switches, options) => __parseStructure(answer, runFormatters, switches, options)
+formatters.hasLeadingPlusMinus = (answer, runFormatters) => __hasLeadingPlusMinus(answer, runFormatters)
 // 可由表開關的 formatter 名稱；後端「科目設定」分頁的表頭對照以此為準（見測試）
 formatters.switchable = Object.keys(__DEFAULT_SWITCHES)
 
