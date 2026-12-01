@@ -417,6 +417,33 @@ describe('answerFormatter', () => {
       expect(answerFormatter.equals('ABC', 'A→B→C')).toBe(true)
       expect(answerFormatter.equals('B⟶A', 'B → A')).toBe(true)
     })
+
+    it('結尾有句號、代號是圈碼／地支／注音／羅馬數字時，箭頭也可有可無（kb-1007878）', () => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [] }
+      for (const [standard, student, expected] of [
+        ['甲→乙→丙。', '甲乙丙', true],
+        ['甲→乙→丙。', '甲→乙→丙', true],
+        ['甲→乙→丙。', '甲乙丙。', true],
+        ['甲→乙、丙→丁。', '甲乙、丙丁', true],
+        ['①→②→③', '①②③', true],
+        ['①②③', '①→②→③', true],
+        ['子→丑', '子丑', true],
+        ['ㄅ→ㄆ', 'ㄅㄆ', true],
+        ['Ⅰ→Ⅱ', 'ⅠⅡ', true],
+        ['①→ D', '①D', true],
+        ['①→ D', 'D', false],
+        ['①→②→③', '123', false],
+        ['ㄅˇ→ㄆ', 'ㄅˇㄆ', false],
+        ['左→右', '左右', false],
+        ['甲→乙丙', '甲乙丙', false]
+      ]) {
+        expect([standard, student, answerFormatter.equals(standard, student)]).toEqual([standard, student, expected])
+      }
+      // 關掉句尾句號時句號留著，箭頭照樣拿掉
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [], formatters: { removeTailPeriodFormatter: false } }
+      expect(answerFormatter.format('甲→乙→丙。')).toBe('甲乙丙。')
+      expect(answerFormatter.equals('甲→乙→丙。', '甲乙丙')).toBe(false)
+    })
   })
 
   describe('removeNumberingFormatter', () => {
@@ -1046,7 +1073,21 @@ describe('yearFormatter / dotFormatter / arrowFormatter', () => {
     ['12→3', '12→3'],
     ['H2→O2', 'H2→O2'],
     ['2H2+O2→2H2O', '2H2+O2→2H2O'],
-    ['乙甲丁', '乙甲丁']
+    ['乙甲丁', '乙甲丁'],
+    // kb-1007878：結尾的全形句號留給 removeTailPeriodFormatter；代號加上圈碼、地支、注音、羅馬數字，不轉字元
+    ['甲→乙→丙。', '甲乙丙。'],
+    ['甲→乙。。', '甲→乙。。'],
+    ['①→②→③', '①②③'],
+    ['⑳→⑲', '⑳⑲'],
+    ['子→丑→亥', '子丑亥'],
+    ['ㄅ→ㄆ→ㄩ', 'ㄅㄆㄩ'],
+    ['Ⅰ→Ⅱ→Ⅻ', 'ⅠⅡⅫ'],
+    ['ⅰ->ⅱ', 'ⅰⅱ'],
+    ['甲→子', '甲子'],
+    ['①→D', '①D'],
+    ['ㄅˇ→ㄆ', 'ㄅˇ→ㄆ'],
+    ['左→右', '左→右'],
+    ['甲→乙丙', '甲→乙丙']
   ])('箭頭：%s → %s', (input, output) => {
     expect(byName('arrowFormatter')(input)).toBe(output)
   })
