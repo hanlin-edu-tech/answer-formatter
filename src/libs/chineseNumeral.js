@@ -5,6 +5,8 @@
 // - 逐位唸的數字：二二八＝228、二〇二六＝2026（沒有任何單位時）
 // - 負數「負」、小數「點」：負二十＝-20、三點一四＝3.14
 // - 分數「A分之B」：二分之一＝1/2（與 LaTeX \frac{1}{2} 線性化後的寫法相同）
+// - 阿拉伯數字配單位：5萬＝50000、25萬＝250000、2萬5千＝25000、3億＝300000000。單位前可以是一位數（2千5百），
+//   萬、億前與萬、億之後的尾段可以是 4 位以內的整數（25萬、2萬5000）；沒有任何單位的阿拉伯數字不轉，維持原樣
 const __DIGITS = {
 	零: 0, 〇: 0,
 	// 「ㄧ」是注音，學生常拿來打「一」（對答表也把它換成「一」，但這條排在對答表之前）
@@ -21,25 +23,31 @@ const __DIGITS = {
 const __UNITS = { 十: 10, 拾: 10, 百: 100, 佰: 100, 千: 1000, 仟: 1000 }
 const __BIG_UNITS = [['億', 100000000], ['萬', 10000]]
 const __ABBREVIATIONS = { 廿: '二十' }
+const __ARABIC = /^[0-9]$/
+// 中文數字或一位阿拉伯數字的值；都不是時回傳 undefined
+const __digitOf = char => char in __DIGITS ? __DIGITS[char] : __ARABIC.test(char) ? Number(char) : undefined
 
 // 萬以下的一段（0–9999）。previousUnit：上一段的大單位，用來判斷「一萬五」這類省略寫法
 const __parseSection = function (text, previousUnit) {
 	if (text === '') return 0
+	// 整段都是阿拉伯數字（25萬的 25、2萬5000 的 5000）：4 位以內、不以 0 開頭
+	if (/^[0-9]+$/.test(text)) return text.length <= 4 && !(text.length > 1 && text[0] === '0') ? Number(text) : null
 	let total = 0
 	let digit = null
 	let lastUnit = null
 	let zero = false
 	for (let i = 0; i < text.length; i++) {
 		const char = text[i]
-		if (char in __DIGITS) {
+		const value = __digitOf(char)
+		if (value !== undefined) {
 			if (digit !== null) return null
-			if (__DIGITS[char] === 0) {
+			if (value === 0) {
 				// 「零」只能夾在數字中間（一千零五），單獨或接在數字後面都不認
 				if (lastUnit === null && previousUnit === undefined) return null
 				zero = true
 				continue
 			}
-			digit = __DIGITS[char]
+			digit = value
 			continue
 		}
 		const unit = __UNITS[char]
@@ -83,8 +91,8 @@ const __parseInteger = function (text) {
 		previousUnit = value
 	}
 	// 萬後面省略單位的一位數（一萬五＝15000）以千計
-	const tail = previousUnit && rest.length === 1 && rest in __DIGITS && __DIGITS[rest] !== 0
-		? __DIGITS[rest] * previousUnit / 10
+	const tail = previousUnit && rest.length === 1 && __digitOf(rest) > 0
+		? __digitOf(rest) * previousUnit / 10
 		: __parseSection(rest, previousUnit)
 	if (tail === null) return null
 	total += tail
