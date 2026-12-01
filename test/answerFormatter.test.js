@@ -1714,6 +1714,21 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.format('或許、或者', subject)).toBe(answerFormatter.format('或者、或許', subject))
   })
 
+  it('開頭的 + 可省略是獨立開關，因式順序、± 開關不再連帶去掉 +', () => {
+    for (const formatters of [{ mathFactorOrder: true }, { mathPlusMinus: true }, {}]) {
+      answerFormatter.matchTable = tableWith(formatters)
+      expect([formatters, answerFormatter.equals('+2', '2', subject)]).toEqual([formatters, false])
+    }
+    answerFormatter.matchTable = tableWith({ leadingPlusOptional: true })
+    expect(answerFormatter.equals('2', '+2', subject)).toBe(true)
+    expect(answerFormatter.equals('+3m', '3m', subject)).toBe(true)
+    expect(answerFormatter.equals('-2', '2', subject)).toBe(false)
+    // 開頭的 ± 展開成正數時本來就不帶 +，不必勾這條
+    answerFormatter.matchTable = tableWith({ mathPlusMinus: true })
+    expect(answerFormatter.equals('±3', '3，-3', subject)).toBe(true)
+    expect(answerFormatter.equals('x±3', 'x+3、x-3', subject)).toBe(true)
+  })
+
   it('括號裡的逗號與千分位不是分隔號', () => {
     answerFormatter.matchTable = tableWith(allOn)
     expect(answerFormatter.equals('(1,23)', '(12,3)', subject)).toBe(false)

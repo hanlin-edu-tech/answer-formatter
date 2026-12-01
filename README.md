@@ -73,6 +73,7 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
 - 括號裡的逗號（座標、區間 `(1,23)`、`[2,5)`）與千分位（`12,345`，交給「去逗號判斷」）不是分隔號
 - 寫不寫分隔號：標準答案有分隔號、勾了順序互換、每段都是單一個字的代號（甲乙丙、ABC、①②）時，學生沒寫分隔號就一個字拆一段、不分順序（`己丙甲` 等於 `甲、丙、己`）；其他情況只照原順序接（`九州四國` 等於 `九州、四國`，`四國九州` 不等於）。標準答案沒有分隔號時，學生加分隔號也只照原順序（`甲丙己` 等於 `甲、丙、己`，不等於 `丙、甲、己`）
 - `±`（`mathPlusMinus`）不看順序開關：展開後一律不分順序；比對對象含 `±` 時 `,` `，` 「或」也當分隔號（`±3` 等於 `3，-3`、`-3,3`、`3或-3`），其他時候「或」是普通字（「或許」不拆）
+- 開頭的 `+` 可省略（`leadingPlusOptional`，預設關閉）：勾了的科目 `+3` 等於 `3`；以前綁在 `mathPlusMinus`、`mathFactorOrder` 上，自然科勾因式順序時連帶讓 `+2` 等於 `2`，現在拆開由各科自己勾。開頭的 `±` 展開時正數本來就不帶 `+`（`±3` 等於 `3，-3`），不必勾這條
 - 標準答案在完整答案對答表上的其他寫法也套同一套規則（表上 `三民主義` ← `民族、民權、民生`，學生寫 `民族,民權,民生`、`民族民權民生` 也算）
 - 寫不寫分隔號這種相等無法化成同一個 `format()` 字串，只有 `equals()` 會套用；兩個參數不對稱，第一個要放標準答案
 - 部分答案對答表「（刪除）← 、」改由「寫不寫分隔號都算對」負責；表上還有這一列時轉檔會提醒可以刪除（留著會讓沒勾的科目也刪掉頓號）
@@ -105,7 +106,7 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
 formatter 的執行順序固定在程式（順序有前後依賴，例如 LaTeX 要先轉純文字才能轉小寫、同義詞比對前要先整理空白），表上只決定每個 formatter 開或關：
 
 - 開關依序合併程式預設、設定表「預設」欄、科目欄位；科目值覆蓋「預設」，「預設」覆蓋程式預設。空白值沿用較低優先層
-- 可開關的 formatter：`fullwidthFormatter`、`latexFormatter`、`caseFormatter`（預設關閉，開啟後英文字母 A-Z 不分大小寫，希臘字母不轉）、`removeSpaceFormatter`、`removeNumberingFormatter`（預設關閉，開啟後刪除開頭連續的題號（①–⑳、❶–❿、⓫–⓴、(1)–(99)），後面接文字、數字、括號、書名號都刪：`①apple` 等於 `apple`、`②❶緘` 等於 `緘`、`(1)《尚書》` 等於 `《尚書》`；題號本身是答案時不刪（kb-1007717）：整串只有題號與分隔號／箭頭（`②`、`①④`、`⑥→⑤`）、後面還有題號（`①emotion/②memory`）、只剩勾選記號（`①ˇ`、`①X`）、箭頭開頭（`①→B`））、`yearFormatter`、`dotFormatter`（預設關閉，數學、自然使用；見下方「點的寫法」）、`arrowFormatter`、`removeTailPeriodFormatter`、`numberFormatter`（預設關閉，開啟後刪除千分位逗號：`12,345` 等於 `12345`，只刪後面恰好接 3 位數字的逗號，`(4,8)` 不受影響）、`chineseNumeralFormatter`（預設關閉，見上方「數字和國字互通」）、`phoneticFormatter`、`outerQuoteOptional`（預設關閉，開啟後只略過完整答案外的一對引號，字內撇號保留；kb-1006433 起各科照設定）、`outerBracketOptional`（預設關閉，只略過完整答案外的一對括號，座標 tuple 保留）、`answerOrder`、`separatorInterchange`、`separatorOptional`、`mathPlusMinus`、`mathFactorOrder`（答案結構，各科通用、預設關閉，見上方「多個答案與分隔號」）；除了標明預設關閉的，其餘預設開啟
+- 可開關的 formatter：`fullwidthFormatter`、`latexFormatter`、`caseFormatter`（預設關閉，開啟後英文字母 A-Z 不分大小寫，希臘字母不轉）、`removeSpaceFormatter`、`removeNumberingFormatter`（預設關閉，開啟後刪除開頭連續的題號（①–⑳、❶–❿、⓫–⓴、(1)–(99)），後面接文字、數字、括號、書名號都刪：`①apple` 等於 `apple`、`②❶緘` 等於 `緘`、`(1)《尚書》` 等於 `《尚書》`；題號本身是答案時不刪（kb-1007717）：整串只有題號與分隔號／箭頭（`②`、`①④`、`⑥→⑤`）、後面還有題號（`①emotion/②memory`）、只剩勾選記號（`①ˇ`、`①X`）、箭頭開頭（`①→B`））、`yearFormatter`、`dotFormatter`（預設關閉，數學、自然使用；見下方「點的寫法」）、`arrowFormatter`、`removeTailPeriodFormatter`、`numberFormatter`（預設關閉，開啟後刪除千分位逗號：`12,345` 等於 `12345`，只刪後面恰好接 3 位數字的逗號，`(4,8)` 不受影響）、`chineseNumeralFormatter`（預設關閉，見上方「數字和國字互通」）、`phoneticFormatter`、`outerQuoteOptional`（預設關閉，開啟後只略過完整答案外的一對引號，字內撇號保留；kb-1006433 起各科照設定）、`outerBracketOptional`（預設關閉，只略過完整答案外的一對括號，座標 tuple 保留）、`answerOrder`、`separatorInterchange`、`separatorOptional`、`mathPlusMinus`、`mathFactorOrder`、`leadingPlusOptional`（答案結構，各科通用、預設關閉，見上方「多個答案與分隔號」）；除了標明預設關閉的，其餘預設開啟
 - `fullwidthFormatter` 的細項：`fullwidthAlnum`（英數與冒號）、`fullwidthSpace`（全形空白）、`fullwidthComma`（逗號）、`fullwidthBracket`（括號）、`fullwidthSymbol`（其他全形符號：`！？；＋－＝％`…）預設開啟；`fullwidthSlash`（斜線）預設關閉，依科目設定轉換
 - `fullwidthSpace` 關閉時只有答案中間的全形空白和半形空白不同（`丁　木質部` 不等於 `丁 木質部`），開頭、結尾的全形空白照樣去掉。作答頁小鍵盤送出時已把全形空白轉成半形，所以這條開關只對沒有小鍵盤、直接輸入的科目有作用
 - `removeSpaceFormatter` 的細項，見下方「空白處理」

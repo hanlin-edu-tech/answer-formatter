@@ -253,6 +253,9 @@ const __DEFAULT_SWITCHES = {
 	answerOrder: false,
 	mathPlusMinus: false,
 	mathFactorOrder: false,
+	// 開頭的 + 可省略（+3＝3）：原本綁在 mathPlusMinus、mathFactorOrder 上，自然科勾因式順序時連帶讓 +2＝2，
+	// 拆成獨立開關由設定表各科勾選（kb-1005031）
+	leadingPlusOptional: false,
 	// kb-1005031：預設關閉，由設定表各科勾選。分隔號互通：、 , ， 視為同一種分隔號（separatorInterchange formatter）；
 	// 寫不寫分隔號都算對：一邊有分隔號、另一邊沒有時，接起來相同就相等（只有 equals() 會套用）
 	separatorInterchange: false,
@@ -522,7 +525,8 @@ const __expandPlusMinus = function (answer) {
 		const next = []
 		for (const value of values) {
 			const index = value.indexOf('±')
-			next.push(value.slice(0, index) + '+' + value.slice(index + 1))
+			// 開頭的 ± 展開成正數時不留 +（±3 → 3、-3），不受 leadingPlusOptional 影響
+			next.push(value.slice(0, index) + (index === 0 ? '' : '+') + value.slice(index + 1))
 			next.push(value.slice(0, index) + '-' + value.slice(index + 1))
 		}
 		values = next
@@ -572,9 +576,9 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 	const normalized = values.map(value => __normalizeValue(value, switches))
 	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus, plusMinus }
 }
-// 單一個答案的標準化：數學類開關開著時去掉開頭的「+」，括號因式順序可互換時因式排序
+// 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，括號因式順序可互換時因式排序
 const __normalizeValue = function (value, switches) {
-	if ((switches.mathPlusMinus === true || switches.mathFactorOrder === true) && value.startsWith('+')) value = value.slice(1)
+	if (switches.leadingPlusOptional === true && value.startsWith('+')) value = value.slice(1)
 	const factors = switches.mathFactorOrder === true ? __parenthesizedFactors(value) : null
 	return factors ? factors.sort().join('') : value
 }

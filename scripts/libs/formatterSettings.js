@@ -30,7 +30,8 @@ const RULE_IDS = [
   'separatorInterchange', // 分隔號互通：、 , ， 視為同一種分隔號（kb-1005031）
   'separatorOptional', // 寫不寫分隔號都算對（kb-1005031，取代部分答案對答「（刪除）← 、」）
   'mathPlusMinus', // ± 可視同正負兩個答案
-  'mathFactorOrder' // 括號因式順序可互換
+  'mathFactorOrder', // 括號因式順序可互換
+  'leadingPlusOptional' // 開頭的 + 可省略（+3＝3，kb-1005031）
 ]
 // 勾選意思與 SDK 開關相反的規則ID：表上一律用正面說法（勾選＝空白會去掉，kb-1005022），
 // SDK 與 matchTable 沿用「保留空白」開關，轉檔時反轉，舊版 SDK 讀到的設定不變
