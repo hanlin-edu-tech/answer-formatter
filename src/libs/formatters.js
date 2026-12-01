@@ -334,6 +334,8 @@ const __profile = function (answerFormatter, options) {
 	const profile = {
 		enabled,
 		switches,
+		// 一組一組括號順序可互換只在呼叫端標明「這題可換括號順序」（options.factorOrder，題目有「因式分解」）時生效（kb-1008098）
+		switchesWithoutFactorOrder: switches.mathFactorOrder === true ? { ...switches, mathFactorOrder: false } : switches,
 		rules: {
 			variantMatch,
 			fullMatch: __prepareRules(rules.fullMatch, formatText),
@@ -561,7 +563,8 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
 // - ± 可視同正負兩個答案（mathPlusMinus）：開頭的 ± 展開成正負兩個答案，展開後一律不分順序，不看 answerOrder；
 //   比對對象有開頭是 ± 的答案時「,」「，」「或」也當分隔號，不看分隔號互通（±3＝3，-3＝-3,3＝3或-3）；
 //   其他時候「或」是普通字（「或許」不拆）。中間的 ± 不展開（3±√3 ≠ 3+√3、3-√3，kb-1008093）
-// - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序
+// - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序；呼叫端要帶 options.factorOrder: true（題目有「因式分解」，
+//   kb-1008098），沒帶時不排序
 // 各科由開關決定，不再只限國文、數學。
 /**
  * @param {string} answer - 原始答案（還沒跑 formatter）
@@ -688,7 +691,11 @@ formatters.resolve = (answerFormatter, options) => __profile(answerFormatter, op
 // 實際套用的科目（表上認得才回傳），explain() 用來回報
 formatters.subjectOf = (answerFormatter, options) => __knownSubject(answerFormatter, options)
 // 該科實際的開關（含 fullwidthFormatter、removeSpaceFormatter 的細項），傳給 formatter 第 5 個參數
-formatters.switches = (answerFormatter, options) => __profile(answerFormatter, options).switches
+// 一組一組括號順序可互換（mathFactorOrder）要設定表有勾，且呼叫端帶 options.factorOrder: true 才生效（kb-1008098）
+formatters.switches = (answerFormatter, options) => {
+	const profile = __profile(answerFormatter, options)
+	return options?.factorOrder === true ? profile.switches : profile.switchesWithoutFactorOrder
+}
 formatters.formatStructure = (answer, formatted, runFormatters, options, switches) => __formatStructure(answer, formatted, runFormatters, options, switches)
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）
 formatters.parseStructure = (answer, runFormatters, switches, options) => __parseStructure(answer, runFormatters, switches, options)

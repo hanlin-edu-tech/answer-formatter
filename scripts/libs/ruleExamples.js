@@ -91,10 +91,12 @@ const checkRuleExamples = (sdk, matchTable = {}, sheet = []) => {
     }
     return tables[key]
   }
+  // 範例一律當成「題目有因式分解」比：一組一組括號順序可互換要帶 factorOrder 才生效（kb-1008098）；舊版 SDK 不認得這個選項，照舊
+  const optionsOf = subject => subject ? { subject, factorOrder: true } : { factorOrder: true }
   const judge = (name, enabled, a, b) => {
     sdk.matchTable = tableWith(name, enabled)
     const subject = subjectFor(name)
-    return sdk.equals(a, b, subject ? { subject } : undefined)
+    return sdk.equals(a, b, optionsOf(subject))
   }
   // 規則關閉時，標準寫法或其他寫法被對答表改寫的列（explain() 命中且沒有還原的）。
   // 這些列會把兩種寫法換成一樣，開關切換看不出差異（例：部分答案對答「,」←「，」蓋掉全形逗號開關）
@@ -103,7 +105,7 @@ const checkRuleExamples = (sdk, matchTable = {}, sheet = []) => {
     sdk.matchTable = tableWith(name, false)
     const subject = subjectFor(name)
     const hits = texts.flatMap(text => {
-      const trace = sdk.explain(text, subject ? { subject } : undefined)
+      const trace = sdk.explain(text, optionsOf(subject))
       return [
         ...(trace.fullMatch && !trace.fullMatch.reverted ? [[MATCH_TABLES.fullMatch, trace.fullMatch]] : []),
         ...(trace.partialMatch || []).filter(hit => !hit.reverted).map(hit => [MATCH_TABLES.partialMatch, hit])
@@ -117,7 +119,7 @@ const checkRuleExamples = (sdk, matchTable = {}, sheet = []) => {
     sdk.matchTable = tableWith(name, true)
     const stepOf = options => sdk.explain(input, options).steps.find(s => s.formatter === (STEP_OF[name] || name) && s.enabled)
     const subject = subjectFor(name)
-    return (stepOf() || (subject ? stepOf({ subject }) : undefined))?.after
+    return (stepOf(optionsOf()) || (subject ? stepOf(optionsOf(subject)) : undefined))?.after
   }
 
   // 範例欄的欄名（例：輸入答案）；欄位沒有表頭時用「其他寫法」
