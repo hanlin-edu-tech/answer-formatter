@@ -79,7 +79,7 @@ const __runFormatters = function (answer, options) {
 // - 寫不寫分隔號都算對（separatorOptional）：一邊有分隔號、另一邊沒有時，接起來相同就相等。
 //   標準答案有分隔號、順序可換、每段都是單一個字的代號（甲乙丙、ABC、①②）時，學生沒寫分隔號就一個字拆一段、
 //   不分順序（己丙甲＝甲、丙、己）；其他情況只照原順序接（九州四國＝九州、四國；標準「甲丙己」對學生「丙、甲、己」不算）
-// - 比對對象含 ± 時「,」「，」「或」也當分隔號（±3＝3，-3＝-3,3＝3或-3）
+// - 比對對象有開頭是 ± 的答案時「,」「，」「或」也當分隔號（±3＝3，-3＝-3,3＝3或-3）；中間的 ± 不算（kb-1008093）
 const __isSingleChar = value => [...value].length === 1
 const __sameValues = (x, y, unordered) => {
 	if (x.length !== y.length) return false
@@ -89,7 +89,8 @@ const __sameValues = (x, y, unordered) => {
 const __structuralEquals = function (standard, answer, options) {
 	const switches = allFormatters.switches(answerFormatter, options)
 	const runFormatters = text => __runFormatters(text, options)
-	const plusMinus = switches.mathPlusMinus === true && `${standard}${answer}`.includes('±')
+	const plusMinus = switches.mathPlusMinus === true &&
+		(allFormatters.hasLeadingPlusMinus(standard, runFormatters) || allFormatters.hasLeadingPlusMinus(answer, runFormatters))
 	const s = allFormatters.parseStructure(standard, runFormatters, switches, { plusMinus })
 	const a = allFormatters.parseStructure(answer, runFormatters, switches, { plusMinus })
 	if (!s || !a) return false
