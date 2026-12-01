@@ -19,6 +19,7 @@ const RULE_IDS = [
   'removeLatinSpace', // 英文字中間的空白會去掉
   'fullwidthSlash', // 斜線全形半形互通
   'removeNumberingFormatter', // 去題號
+  'codeBracketOptional', // 代號括號可有可無（(A)(B)＝AB，kb-1007879）
   'latexFormatter', // LaTeX 方程式轉成一般寫法
   'yearFormatter', // 年代寫法互通（1980s＝1980年代）
   'dotFormatter', // 點的寫法：分辨小數點和間隔點（數學、自然，kb-1005466）
