@@ -10,6 +10,7 @@ const answerFormatter = require('answer-formatter')
 | `format(answer, options?)` | 同步格式化，回傳正規化後的答案 |
 | `equals(answer1, answer2, options?)` | 比較兩個答案，**answer1 放標準答案**；多個答案的順序、分隔號、`±` 展開與括號因式依各科開關，見「多個答案與分隔號」 |
 | `explain(answer, options?)` | 與 `format` 走同一條流程，回報答案觸發了哪些正規化規則 |
+| `hasFactorKeyword(...texts)` | 傳該小題題幹與大題說明（可為 HTML），有「因式分解」時回傳 `true`，對答時帶 `options.factorOrder: true`（kb-1008098） |
 | `subjectOf(subject)` | 回報帶這個科目名稱或總庫科目代碼時，實際套用的科目（同 `explain().subject`） |
 | `linearizeLatex(answer)` | 只把 LaTeX 寫法線性化成純文字 |
 | `trueFalse(answer)` | 是非題的寫法是 O（`true`）、X（`false`）或認不得（`null`），不查對答表，見下方「是非題」 |
@@ -18,6 +19,8 @@ const answerFormatter = require('answer-formatter')
 | `enableLLM(enabled = true)` | 開關 LLM 語義判斷；開啟後才掛載 `deepEquals(answer1, answer2, options?)` |
 
 `options.subject` 為科目名稱（與對答表、設定表的科目欄一致，例：`'英文'`），不帶時套用所有規則列與全科開關。也可以直接傳總庫科目代碼（例：`'J-MA'`），SDK 依內建對照表（`src/libs/subjects.js`）轉成國英數自社；多個代碼可傳陣列或逗號分隔字串，取第一個對應得到的。對應不到的代碼（生活、健體、藝術…）視同不帶科目。`subjectOf(subject)` 回報實際套用的科目，對應不到時回傳 `null`。
+
+`options.factorOrder` 為 `true` 時表示這題可以交換一組一組括號的順序（題目有「因式分解」，用 `hasFactorKeyword()` 判斷）。「一組一組括號順序可互換」（`mathFactorOrder`）要設定表該科有勾、而且帶了這個選項才生效；沒帶時 `(x-2)(x+1)` 不等於 `(x+1)(x-2)`，自然「請依序寫出」的 `(A)(E)(F)` 也不會被換順序（kb-1008098）。批改服務讀題目時判斷，各產品不用改。
 
 依設定表開啟時，英文 formatter 會忽略答案最外層一組成對引號，字內撇號仍保留；外層括號 formatter 只略過包住整串答案的一對括號，座標 tuple 保留。各科可依設定表把頂層以分隔號分開的答案視為順序不拘、展開 `±`、交換完整相鄰括號因式順序（見「多個答案與分隔號」）。這些答案結構規則在 `format()` 的最後一步執行：不分順序或有 `±` 時，多個答案標準化後排序，以「、」接成一串（例：`5，-3` → `-3、5`、`±3` → `-3、3`、`(x-2)(x+1)` → `(x+1)(x-2)`）。`equals()` 先比對兩邊 `format()` 的結果，不同時再依分隔號規則比對。
 
