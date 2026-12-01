@@ -419,6 +419,73 @@ describe('answerFormatter', () => {
     })
   })
 
+  describe('codeBracketOptional（kb-1007879）', () => {
+    afterEach(() => {
+      answerFormatter.matchTable = matchTable
+    })
+    const table = (math = {}) => ({
+      fullMatch: [],
+      partialMatch: [],
+      formatters: { codeBracketOptional: true },
+      subjects: {
+        國文: { formatters: { removeNumberingFormatter: true, outerBracketOptional: true } },
+        數學: { formatters: { mathFactorOrder: true, ...math } },
+        自然: { formatters: {} }
+      }
+    })
+
+    it('整格都是帶括號的代號時拿掉代號的括號，箭頭、逗號、頓號保留', () => {
+      answerFormatter.matchTable = table()
+      const science = { subject: '自然' }
+      for (const [input, output] of [
+        ['(A)(B)', 'AB'],
+        ['(甲)→(乙)', '甲乙'],
+        ['(A),(B)', 'A,B'],
+        ['(A)、(B)', 'A、B'],
+        ['(子)(ㄅ)(Ⅰ)(ⅱ)', '子ㄅⅠⅱ'],
+        ['(A)(B)。', 'AB'],
+        ['(2)(3)', '23'],
+        ['SO3(g)', 'SO3(g)'],
+        ['焦耳(J)', '焦耳(J)'],
+        ['2(3)', '2(3)'],
+        ['(A)B', '(A)B'],
+        ['(AB)', '(AB)'],
+        ['(一)', '(一)'],
+        ['①(A)', '①(A)']
+      ]) {
+        expect([input, answerFormatter.format(input, science)]).toEqual([input, output])
+      }
+    })
+
+    it('數學科括號裡是數字時不拿，其他代號照拿', () => {
+      answerFormatter.matchTable = table()
+      const math = { subject: '數學' }
+      expect(answerFormatter.equals('(A)', 'A', math)).toBe(true)
+      expect(answerFormatter.equals('(A)、(B)', 'A、B', math)).toBe(true)
+      expect(answerFormatter.equals('(子)', '子', math)).toBe(true)
+      expect(answerFormatter.equals('(2)(3)', '23', math)).toBe(false)
+      expect(answerFormatter.equals('(2),(3)', '2,3', math)).toBe(false)
+      // 數字括號留著，照樣走一組一組括號順序可互換
+      expect(answerFormatter.equals('(2)(3)', '(3)(2)', math)).toBe(true)
+      // 代號括號拿掉後不再換順序
+      expect(answerFormatter.equals('(A)(B)', '(B)(A)', math)).toBe(false)
+    })
+
+    it('排在去題號之後：(3)(A) 先去題號，學生寫 A 維持判對', () => {
+      answerFormatter.matchTable = table()
+      expect(answerFormatter.equals('(3)(A)', 'A', { subject: '國文' })).toBe(true)
+      expect(answerFormatter.equals('(小南海風景區)', '小南海風景區', { subject: '國文' })).toBe(true)
+      const steps = answerFormatter.explain('(3)(A)', { subject: '國文' }).steps
+      const changed = steps.filter(step => step.before !== step.after).map(step => step.formatter)
+      expect(changed).toEqual(['removeNumberingFormatter', 'codeBracketOptional'])
+    })
+
+    it('沒勾的科目不拿', () => {
+      answerFormatter.matchTable = { ...table(), subjects: { 自然: { formatters: { codeBracketOptional: false } } } }
+      expect(answerFormatter.equals('(A)(B)', 'AB', { subject: '自然' })).toBe(false)
+    })
+  })
+
   describe('removeNumberingFormatter', () => {
     afterEach(() => {
       answerFormatter.matchTable = matchTable

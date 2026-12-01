@@ -133,6 +133,25 @@ const removeNumberingFormatter = function (answer) {
 }
 
 
+// 代號括號可有可無（kb-1007879）：整串（或用頓號「、」分開的每一段）只由代號組成時，拿掉每個代號外面的括號，
+// 其他不動（(A)(B) → AB、(甲)→(乙) → 甲→乙、(A),(B) → A,B）。代號＝單一字元：天干、英文字母、數字、地支、注音、
+// 羅馬數字（與 arrowFormatter 的代號相同，圈碼 ① 本身不是括號不在此列），每個代號都要有括號；代號之間只能直接相連，
+// 或是箭頭、逗號、空白；結尾可多一個「。」。有不帶括號的字就不動：SO3(g) 的 S、O、3 也是單一字元，
+// 只看單一字元會把它當成代號（同理 焦耳(J)、2(3)）。
+// 數學科括號裡是數字時不拿（(2)(3) 可能是 2 乘 3）。排在 removeNumberingFormatter 之後：(3)(A) 先去題號剩 (A)，
+// 學生寫 A 才對得上；排在 arrowFormatter 之前：(甲)→(乙) 先變成 甲→乙，再拿掉箭頭
+const __CODE_CHAR = '[甲乙丙丁戊己庚辛壬癸A-Za-z0-9子丑寅卯辰巳午未申酉戌亥\\u3105-\\u3129\\u2160-\\u216B\\u2170-\\u217B]'
+const __CODE_TOKEN = `\\(${__CODE_CHAR}\\)`
+const __CODE_SEQUENCE = new RegExp(`^${__CODE_TOKEN}(?:(?:→|⟶|->|[,，]|[ \\u3000])*${__CODE_TOKEN})*。?$`)
+const __BRACKETED_CODE = new RegExp(`\\((${__CODE_CHAR})\\)`, 'g')
+const codeBracketOptional = function (answer, answerFormatter, trace, options, switches = __DEFAULT_SWITCHES) {
+	if (switches.codeBracketOptional !== true || !answer.includes('(')) return answer
+	const keepDigits = subjects.keyOf(__knownSubject(answerFormatter, options)) === 'MA'
+	return answer.split('、').map(piece => __CODE_SEQUENCE.test(piece)
+		? piece.replace(__BRACKETED_CODE, (match, code) => keepDigits && /[0-9]/.test(code) ? match : code)
+		: piece).join('、')
+}
+
 // 同一群組內所有被視為等價的寫法；primeText 為空字串的規則（刪除符號）不列入
 const __relatedAnswers = function (primeText, matchText = []) {
 	return [primeText, ...matchText].filter(text => text !== '')
@@ -256,6 +275,8 @@ const __DEFAULT_SWITCHES = {
 	// 開頭的 + 可省略（+3＝3）：原本綁在 mathPlusMinus、mathFactorOrder 上，自然科勾因式順序時連帶讓 +2＝2，
 	// 拆成獨立開關由設定表各科勾選（kb-1005031）
 	leadingPlusOptional: false,
+	// 代號括號可有可無（(A)(B)＝AB，kb-1007879）：預設關閉，由設定表各科勾選
+	codeBracketOptional: false,
 	// kb-1005031：預設關閉，由設定表各科勾選。分隔號互通：、 , ， 視為同一種分隔號（separatorInterchange formatter）；
 	// 寫不寫分隔號都算對：一邊有分隔號、另一邊沒有時，接起來相同就相等（只有 equals() 會套用）
 	separatorInterchange: false,
@@ -612,6 +633,8 @@ const formatters = [
 	// 才比得到同義詞
 	removeSpaceFormatter,
 	removeNumberingFormatter,
+	// 代號括號緊接在去題號後面（kb-1007879）
+	codeBracketOptional,
 	// 以下三個排在 latexFormatter 之後，latex 線性化產生的「·」「⟶」「$」也一併處理。
 	// synonymsFormatter 以前啟用的項目都會套用到表上字串（見 __profile），順序可自由調整
 	yearFormatter,
@@ -639,6 +662,7 @@ const formatterNames = [
 	'caseFormatter',
 	'removeSpaceFormatter',
 	'removeNumberingFormatter',
+	'codeBracketOptional',
 	'yearFormatter',
 	'dotFormatter',
 	'arrowFormatter',

@@ -11,6 +11,7 @@ const STEP_LABELS = {
   caseFormatter: '大小寫互通',
   removeSpaceFormatter: '空白整理',
   removeNumberingFormatter: '去題號',
+  codeBracketOptional: '代號括號可有可無',
   yearFormatter: '年代寫法互通',
   dotFormatter: '點的寫法',
   arrowFormatter: '排序答案的箭頭可有可無',
