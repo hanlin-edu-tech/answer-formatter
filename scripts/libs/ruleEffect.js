@@ -24,7 +24,7 @@ const STEP_LABELS = {
 const STRUCTURE_LABELS = {
   answerOrder: '多個答案順序可互換',
   mathPlusMinus: '± 可視同正負兩個答案',
-  mathFactorOrder: '括號因式順序可互換',
+  mathFactorOrder: '一組一組括號順序可互換',
   leadingPlusOptional: '開頭的 + 可省略'
 }
 
