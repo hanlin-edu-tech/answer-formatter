@@ -401,8 +401,11 @@ const dotFormatter = function (answer) {
 
 // 排序題的代號之間有沒有箭頭都算對（乙甲丁＝乙→甲→丁）。只在整串都是「單一字元代號 +
 // 箭頭」時才刪：多字元代號刪掉箭頭會失去分隔（12→3 與 1→23），化學式（H2→O2）也不動。
-// 頭尾的 $ 是 latex 線性化留下的，一併刪掉。代號含小寫：caseFormatter 排在前面，開啟時字母已轉小寫
-const __SORTING_SEQUENCE = /^\$?[甲乙丙丁戊己庚辛壬癸A-Za-z0-9](?:(?:→|⟶|->)[甲乙丙丁戊己庚辛壬癸A-Za-z0-9])+\$?$/
+// 頭尾的 $ 是 latex 線性化留下的，一併刪掉。代號含小寫：caseFormatter 排在前面，開啟時字母已轉小寫。
+// kb-1007878：結尾可多一個全形句號「。」（甲→乙→丙。），只刪箭頭、句號留給 removeTailPeriodFormatter，
+// 關掉句尾句號的科目行為不變；代號加上圈碼 ①–⑳、地支、注音 ㄅ–ㄩ、羅馬數字 Ⅰ–Ⅻ／ⅰ–ⅻ，只刪箭頭、不轉字元（① 不轉成 1）
+const __SEQUENCE_CODE = '[甲乙丙丁戊己庚辛壬癸A-Za-z0-9\u2460-\u2473子丑寅卯辰巳午未申酉戌亥\u3105-\u3129\u2160-\u216B\u2170-\u217B]'
+const __SORTING_SEQUENCE = new RegExp(`^\\$?${__SEQUENCE_CODE}(?:(?:→|⟶|->)${__SEQUENCE_CODE})+\\$?。?$`)
 const arrowFormatter = function (answer) {
 	return __SORTING_SEQUENCE.test(answer) ? answer.replace(/→|⟶|->|\$/g, '') : answer
 }
