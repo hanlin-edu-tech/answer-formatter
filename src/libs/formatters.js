@@ -506,7 +506,7 @@ const __expandPlusMinus = function (answer) {
 // - ± 可視同正負兩個答案（mathPlusMinus）：± 展開成正負兩個答案，展開後一律不分順序，不看 answerOrder；
 //   比對對象含 ± 時「,」「，」「或」也當分隔號，不看分隔號互通（±3＝3，-3＝-3,3＝3或-3）；
 //   其他時候「或」是普通字（「或許」不拆）
-// - 括號因式順序可互換（mathFactorOrder）：括號因式排序
+// - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序
 // 各科由開關決定，不再只限國文、數學。
 /**
  * @param {string} answer - 原始答案（還沒跑 formatter）
@@ -542,7 +542,7 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 	const normalized = values.map(value => __normalizeValue(value, switches))
 	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus, plusMinus }
 }
-// 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，括號因式順序可互換時因式排序
+// 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序
 const __normalizeValue = function (value, switches) {
 	if (switches.leadingPlusOptional === true && value.startsWith('+')) value = value.slice(1)
 	const factors = switches.mathFactorOrder === true ? __parenthesizedFactors(value) : null

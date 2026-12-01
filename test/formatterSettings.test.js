@@ -77,7 +77,7 @@ describe('設定表分頁解析（sc-126462）', () => {
       ['outerBracketOptional', '最外層括號可有可無', 'TRUE', 'TRUE', 'TRUE', 'FALSE'],
       ['answerOrder', '多個答案順序可互換', 'FALSE', 'TRUE', 'FALSE', 'TRUE'],
       ['mathPlusMinus', '± 可視同正負兩個答案', 'FALSE', 'FALSE', 'FALSE', 'TRUE'],
-      ['mathFactorOrder', '括號因式順序可互換', 'FALSE', 'FALSE', 'FALSE', 'TRUE'],
+      ['mathFactorOrder', '一組一組括號順序可互換', 'FALSE', 'FALSE', 'FALSE', 'TRUE'],
       ['fullwidthSlash', '斜線全形半形互通', 'FALSE', 'FALSE', 'FALSE', 'TRUE']
     ]
     expect(parseFormatterSettings(sheet)).toEqual({
@@ -262,7 +262,7 @@ describe('設定表範例檢查（sc-126462）', () => {
       ['outerBracketOptional', '最外層括號可有可無', 'answer', '(answer)'],
       ['answerOrder', '多個答案順序可互換', '1、2', '2、1'],
       ['mathPlusMinus', '± 可視同正負兩個答案', '3，-3', '±3'],
-      ['mathFactorOrder', '括號因式順序可互換', '(x+1)(x-2)', '(x-2)(x+1)']
+      ['mathFactorOrder', '一組一組括號順序可互換', '(x+1)(x-2)', '(x-2)(x+1)']
     ]
     expect(checkRuleExamples(answerFormatter, table, sheet)).toEqual({ failures: [], warnings: [] })
   })
@@ -350,7 +350,7 @@ describe('設定表範例檢查（sc-126462）', () => {
         ['outerBracketOptional', '最外層括號可有可無', 'A', '(A)', 'A'],
         ['answerOrder', '多個答案順序可互換', '甲、乙、丙', '乙、丙、甲', '甲、乙、丙'],
         ['mathPlusMinus', '± 可視同正負兩個答案', '±3', '3，-3', '±3'],
-        ['mathFactorOrder', '括號因式順序可互換', '(x+1)(x-2)', '(x-2)(x+1)', '(x+1)(x-2)']
+        ['mathFactorOrder', '一組一組括號順序可互換', '(x+1)(x-2)', '(x-2)(x+1)', '(x+1)(x-2)']
       ]
       const fullMatch = [{ primeText: '盧溝橋事變', matchText: ['七七事變'] }]
       expect(checkRuleExamples(answerFormatter, { ...table, fullMatch }, sheet).failures).toEqual([])
