@@ -511,10 +511,15 @@ const __splitOutsideBrackets = function (text, isSeparator) {
 	return parts
 }
 
+// 方程式格小鍵盤打的分隔號會包成 \text{、}（\text{，}、\text{,}、\text{或} 同理），「、」在大括號裡拆不到；
+// 拆段前先拿掉外層的 \text{}，當成一般分隔號（kb-1008355）
+const __TEXT_SEPARATOR = /\\(?:text|textrm|mathrm)\s*\{\s*([、,，或])\s*\}/g
+const __unwrapTextSeparators = text => text.replace(__TEXT_SEPARATOR, '$1')
+
 // 分隔號互通：括號外的「,」「，」都換成「、」，三者視為同一種分隔號（千分位逗號除外）。
 // 排在 synonymsFormatter 之前，表上的字串也會換，「民族,民權,民生」對得到表上的「民族、民權、民生」
 const separatorInterchange = function (answer) {
-	const text = `${answer}`
+	const text = __unwrapTextSeparators(`${answer}`)
 	return __splitOutsideBrackets(text, (char, i) => (char === ',' || char === '，') && !__isThousandsComma(text, i)).join('、')
 }
 
@@ -552,7 +557,7 @@ const __expandPlusMinus = function (answer) {
 }
 // 比對對象有沒有開頭是 ± 的答案：拆段（「、」「,」「，」「或」都當分隔號）後各段跑一般 formatter，再看開頭（kb-1008093）
 const __hasLeadingPlusMinus = function (answer, runFormatters) {
-	const text = `${answer ?? ''}`
+	const text = __unwrapTextSeparators(`${answer ?? ''}`)
 	if (!text.includes('±') && !text.includes('\\pm')) return false
 	return __splitOutsideBrackets(text, (char, i) => char === '、' || char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i)))
 		.some(piece => runFormatters(piece).startsWith('±'))
@@ -577,7 +582,8 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
  *   拆不開（分隔號前後是空的）時回傳 null
  */
 const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false } = {}) {
-	const text = switches.separatorInterchange === true ? separatorInterchange(`${answer ?? ''}`) : `${answer ?? ''}`
+	const raw = __unwrapTextSeparators(`${answer ?? ''}`)
+	const text = switches.separatorInterchange === true ? separatorInterchange(raw) : raw
 	const isSeparator = (char, i) => char === '、' ||
 		(plusMinusSeparators && (char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i))))
 	let rawPieces = __splitOutsideBrackets(text, isSeparator)

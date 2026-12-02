@@ -1902,6 +1902,27 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.format('x±3', subject)).toBe('x±3')
   })
 
+  it('方程式格小鍵盤打的 \\text{、} 也是分隔號（kb-1008355）', () => {
+    answerFormatter.matchTable = tableWith({ answerOrder: true, separatorInterchange: true, mathPlusMinus: true })
+    const cases = [
+      ['\\pm2\\sqrt{6}', '2\\sqrt{6}\\text{、}-2\\sqrt{6}', true],
+      ['\\pm2\\sqrt{6}', '2\\sqrt{6}\\text{，}-2\\sqrt{6}', true],
+      ['\\pm2\\sqrt{6}', '2\\sqrt{6}\\text{ 、 }-2\\sqrt{6}', true],
+      ['\\pm2\\sqrt{6}', '2\\sqrt{6}\\text{或}-2\\sqrt{6}', true],
+      ['\\pm2\\sqrt{6}', '2\\sqrt{6},-2\\sqrt{6}', true],
+      ['\\pm2\\sqrt{6}', '2\\sqrt{6}', false],
+      ['甲、乙', '乙\\text{、}甲', true],
+      // 中間的 ± 仍不展開（kb-1008093）
+      ['3\\pm\\sqrt{3}', '3+\\sqrt{3}\\text{、}3-\\sqrt{3}', false],
+      // \\text{} 裡不只分隔號時不拆殼
+      ['±3', '3\\text{、-}3', false]
+    ]
+    for (const [standard, student, expected] of cases) {
+      expect([standard, student, answerFormatter.equals(standard, student, subject)]).toEqual([standard, student, expected])
+    }
+    expect(answerFormatter.format('2\\sqrt{6}\\text{、}-2\\sqrt{6}', subject)).toBe(answerFormatter.format('2√6、-2√6', subject))
+  })
+
   it('括號裡的逗號與千分位不是分隔號', () => {
     answerFormatter.matchTable = tableWith(allOn)
     expect(answerFormatter.equals('(1,23)', '(12,3)', subject)).toBe(false)
