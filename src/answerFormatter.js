@@ -83,7 +83,10 @@ const __runFormatters = function (answer, options) {
 //   標準答案有分隔號、順序可換、每段都是單一個字的代號（甲乙丙、ABC、①②）時，學生沒寫分隔號就一個字拆一段、
 //   不分順序（己丙甲＝甲、丙、己）；其他情況只照原順序接（九州四國＝九州、四國；標準「甲丙己」對學生「丙、甲、己」不算）
 // - 比對對象有開頭是 ± 的答案時「,」「，」「或」也當分隔號（±3＝3，-3＝-3,3＝3或-3）；中間的 ± 不算（kb-1008093）
+// - 標準答案本身是標點符號（題目考標點，答案「——」）時，學生頭尾多打的分隔號不忽略：「，—」不等於「—」（kb-1008640）
 const __isSingleChar = value => [...value].length === 1
+// 格式化後只剩標點、符號（沒有字母、數字、國字）
+const __isPunctuation = value => value !== '' && /^[\p{P}\p{S}\s]+$/u.test(value)
 const __sameValues = (x, y, unordered) => {
 	if (x.length !== y.length) return false
 	const [a, b] = unordered ? [[...x].sort(), [...y].sort()] : [x, y]
@@ -94,8 +97,9 @@ const __structuralEquals = function (standard, answer, options) {
 	const runFormatters = text => __runFormatters(text, options)
 	const plusMinus = switches.mathPlusMinus === true &&
 		(allFormatters.hasLeadingPlusMinus(standard, runFormatters) || allFormatters.hasLeadingPlusMinus(answer, runFormatters))
-	const s = allFormatters.parseStructure(standard, runFormatters, switches, { plusMinus })
-	const a = allFormatters.parseStructure(answer, runFormatters, switches, { plusMinus })
+	const keepEdgeSeparators = __isPunctuation(runFormatters(standard))
+	const s = allFormatters.parseStructure(standard, runFormatters, switches, { plusMinus, keepEdgeSeparators })
+	const a = allFormatters.parseStructure(answer, runFormatters, switches, { plusMinus, keepEdgeSeparators })
 	if (!s || !a) return false
 	if (__sameValues(s.values, a.values, s.unordered || a.unordered)) return true
 	if (switches.separatorOptional !== true || s.plusMinus || a.plusMinus) return false

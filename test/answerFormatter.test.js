@@ -694,10 +694,10 @@ describe('answerFormatter', () => {
       expect(answerFormatter.equals('24', '二十五')).toBe(false)
     })
 
-    it('認得兩、零、廿、大寫、省略單位、逐位唸、負數、小數、分數', () => {
+    it('認得兩、零、廿、大寫、省略單位、單獨一個數字、負數、小數、分數', () => {
       answerFormatter.matchTable = on
       const cases = [['2500', '兩千五百'], ['2500', '兩千五'], ['15000', '一萬五'], ['1005', '一千零五'], ['10500', '一萬零五百'],
-        ['15', '十五'], ['25', '廿五'], ['12000', '壹萬貳仟'], ['228', '二二八'], ['2026', '二〇二六'],
+        ['15', '十五'], ['25', '廿五'], ['12000', '壹萬貳仟'], ['7', '七'], ['2', '兩'], ['0', '零'], ['0.044', '零點零四四'],
         ['-20', '負二十'], ['3.14', '三點一四'], ['\\frac{1}{2}', '二分之一'], ['1/2', '二分之一'], ['-2/3', '負三分之二'], ['1', 'ㄧ'], ['1000', 'ㄧ千']]
       for (const [number, chinese] of cases) expect([number, chinese, answerFormatter.equals(number, chinese)]).toEqual([number, chinese, true])
     })
@@ -710,6 +710,28 @@ describe('answerFormatter', () => {
       // 沒有單位的阿拉伯數字、超過 4 位或 0 開頭的段、小數配萬（2.75萬）不轉
       for (const text of ['25', '05萬', '12000萬', '2.75萬', '5萬5萬']) expect(answerFormatter.format(text)).toBe(text)
       expect(answerFormatter.equals('5萬人', '50000人')).toBe(false)
+    })
+
+    it('逐位唸的寫法不轉（kb-1008640）', () => {
+      answerFormatter.matchTable = on
+      for (const [number, chinese] of [['228', '二二八'], ['2026', '二〇二六'], ['528', '五二八'], ['60', '陸零'], ['17.0003', '一七點零零零三']]) {
+        expect([number, chinese, answerFormatter.equals(number, chinese)]).toEqual([number, chinese, false])
+      }
+      expect(answerFormatter.equals('十七點零零零三', '一七點零零零三')).toBe(false)
+    })
+
+    it('題幹或大題說明有「讀作」「怎麼讀」「國字」時不轉（kb-1008640）', () => {
+      answerFormatter.matchTable = on
+      for (const question of [{ stem: '<p>2 疊是（ ）元。怎麼讀？讀作（ ）元。</p>' }, { stem: '<p>「15732864」<span>怎麼</span>讀？（ ）</p>' }, { preamble: '讀讀看，用國字寫出來。' }]) {
+        expect([question, answerFormatter.equals('二萬', '20000', question)]).toEqual([question, false])
+        expect(answerFormatter.equals('二萬', '二萬', question)).toBe(true)
+        expect(answerFormatter.format('二萬', question)).toBe('二萬')
+      }
+      // 沒帶題目文字、或題目沒有這幾個詞時照常互通
+      expect(answerFormatter.equals('二萬', '20000')).toBe(true)
+      expect(answerFormatter.equals('70000', '七萬', { stem: '「71083」中，7 表示（ ）' })).toBe(true)
+      // 呼叫端不能直接指定結果，只能傳題目文字
+      expect(answerFormatter.equals('二萬', '20000', { reading: true })).toBe(true)
     })
 
     it('含其他字或寫法不完整時不轉', () => {
@@ -1767,6 +1789,18 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.equals('C、E', 'EC', subject)).toBe(true)
     expect(answerFormatter.equals('九州、四國', '九州四國', subject)).toBe(true)
     expect(answerFormatter.equals('九州、四國', '四國九州', subject)).toBe(false)
+  })
+
+  it('標準答案是標點符號時，頭尾多打的分隔號不忽略（kb-1008640）', () => {
+    answerFormatter.matchTable = tableWith(allOn)
+    for (const standard of ['—', '——', '？']) {
+      expect([standard, answerFormatter.equals(standard, `，${standard}`, subject)]).toEqual([standard, false])
+      expect([standard, answerFormatter.equals(standard, `${standard}、`, subject)]).toEqual([standard, false])
+      expect(answerFormatter.equals(standard, standard, subject)).toBe(true)
+    }
+    // 標準答案是文字時照樣忽略
+    expect(answerFormatter.equals('形容詞', '，形容詞', subject)).toBe(true)
+    expect(answerFormatter.equals('甲', '甲、', subject)).toBe(true)
   })
 
   it('標準答案沒有分隔號時，學生加分隔號只照原順序（待翊嘉確認）', () => {

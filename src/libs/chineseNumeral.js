@@ -2,7 +2,7 @@
 // 「二十四小時」）一律回傳 null，不轉。認得的寫法：
 // - 整數：二十四、二萬七千五百、一千零五、兩千五百、十五、廿、大寫（壹萬貳仟）；省略最後一個單位的口語寫法
 //   （兩千五＝2500、一萬五＝15000、三百五＝350）
-// - 逐位唸的數字：二二八＝228、二〇二六＝2026（沒有任何單位時）
+// - 單獨一個數字：七＝7、兩＝2、零＝0。逐位唸的寫法（一七、五二八、陸零）不轉，那不是數的讀法（kb-1008640）
 // - 負數「負」、小數「點」：負二十＝-20、三點一四＝3.14
 // - 分數「A分之B」：二分之一＝1/2（與 LaTeX \frac{1}{2} 線性化後的寫法相同）
 // - 阿拉伯數字配單位：5萬＝50000、25萬＝250000、2萬5千＝25000、3億＝300000000。單位前可以是一位數（2千5百），
@@ -70,11 +70,9 @@ const __parseSection = function (text, previousUnit) {
 const __parseInteger = function (text) {
 	text = text.replace(/[廿]/g, char => __ABBREVIATIONS[char])
 	if (text === '') return null
-	// 沒有任何單位：逐位唸（二二八、二〇二六）
+	// 沒有任何單位：只認單獨一個數字（七、兩、零）；逐位唸（一七、五二八）不轉
 	if (![...text].some(char => char in __UNITS || __BIG_UNITS.some(([big]) => big === char))) {
-		if (![...text].every(char => char in __DIGITS)) return null
-		if (text.length > 1 && __DIGITS[text[0]] === 0) return null
-		return [...text].map(char => __DIGITS[char]).join('')
+		return [...text].length === 1 && text in __DIGITS ? String(__DIGITS[text]) : null
 	}
 	let total = 0
 	let rest = text
