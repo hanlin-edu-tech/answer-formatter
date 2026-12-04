@@ -463,8 +463,10 @@ const numberFormatter = function (answer) {
 // 數字和國字互通（kb-1005578）：整串答案是中文數字時轉成阿拉伯數字（二十四＝24、二分之一＝1/2，寫法見
 // libs/chineseNumeral.js），兩邊都轉成阿拉伯數字，學生寫哪一種都對得上。含其他字就不轉（「3心2意」「三十：七」）；
 // 多個答案依分隔號拆段後各段分別轉（見 __parseStructure）。
-// 不套用到對答表上的字串（見 __profile）：表上單獨的「二」「三」轉成數字後，「二 → 2」這類列會跟著失效
-const chineseNumeralFormatter = function (answer) {
+// 不套用到對答表上的字串（見 __profile）：表上單獨的「二」「三」轉成數字後，「二 → 2」這類列會跟著失效。
+// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）
+const chineseNumeralFormatter = function (answer, answerFormatter, _, options) {
+	if (questionText.readingOf(options)) return answer
 	return chineseNumeral.toArabic(answer) ?? answer
 }
 
@@ -576,19 +578,20 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
  * @param {string} answer - 原始答案（還沒跑 formatter）
  * @param {(text: string) => string} runFormatters - 以同樣設定跑一般 formatter（含 separatorInterchange、對答表）
  * @param {object} switches - 該科實際的開關
- * @param {{ plusMinus?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號
+ * @param {{ plusMinus?: boolean, keepEdgeSeparators?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號；
+ *   keepEdgeSeparators：頭尾多打的分隔號照樣算一段（標準答案本身是標點符號時，見 answerFormatter.__structuralEquals）
  * @returns {{ pieces: string[], values: string[], unordered: boolean, plusMinus: boolean }|null}
  *   pieces：拆開後各段跑過一般 formatter 的結果；values：再經 ± 展開、去開頭 +、因式排序的結果。
  *   拆不開（分隔號前後是空的）時回傳 null
  */
-const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false } = {}) {
+const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false, keepEdgeSeparators = false } = {}) {
 	const raw = __unwrapTextSeparators(`${answer ?? ''}`)
 	const text = switches.separatorInterchange === true ? separatorInterchange(raw) : raw
 	const isSeparator = (char, i) => char === '、' ||
 		(plusMinusSeparators && (char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i))))
 	let rawPieces = __splitOutsideBrackets(text, isSeparator)
 	// 寫不寫分隔號都算對時，頭尾多打的分隔號不算一段（「甲、」＝「甲」）
-	if (switches.separatorOptional === true && rawPieces.some(piece => piece.trim() !== '')) {
+	if (switches.separatorOptional === true && !keepEdgeSeparators && rawPieces.some(piece => piece.trim() !== '')) {
 		const isEmpty = piece => piece.trim() === ''
 		const first = rawPieces.findIndex(piece => !isEmpty(piece))
 		const last = rawPieces.length - [...rawPieces].reverse().findIndex(piece => !isEmpty(piece))
