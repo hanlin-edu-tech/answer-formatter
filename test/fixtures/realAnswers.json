@@ -300,18 +300,6 @@
    ]
   },
   {
-   "q": "aaeef09849b5428598799a018e7add98",
-   "student": "安迪·沃荷",
-   "standards": [
-    "安迪．沃荷"
-   ],
-   "before": false,
-   "after": true,
-   "sources": [
-    "ExamAnswer"
-   ]
-  },
-  {
    "q": "2f411efa8bd64db982f764f9485a85d9",
    "student": "居 住",
    "standards": [
@@ -337,6 +325,26 @@
    ],
    "before": true,
    "after": false
+  },
+  {
+   "q": "df94cdbd5e7e49b0b1c41d1c5f57712a",
+   "student": "② B",
+   "standards": [
+    "②→B"
+   ],
+   "before": false,
+   "after": true,
+   "note": "kb-1007878 題號代號＋箭頭的配對答案，箭頭可有可無"
+  },
+  {
+   "q": "21fc4edf57dc4ad48efe694a83292d92",
+   "student": "② C",
+   "standards": [
+    "②→ C"
+   ],
+   "before": false,
+   "after": true,
+   "note": "kb-1007878 題號代號＋箭頭的配對答案，箭頭可有可無"
   }
  ],
  "unchanged": [
@@ -11192,14 +11200,6 @@
    "expected": false
   },
   {
-   "q": "df94cdbd5e7e49b0b1c41d1c5f57712a",
-   "student": "② B",
-   "standards": [
-    "②→B"
-   ],
-   "expected": false
-  },
-  {
    "q": "e0cd4be4363648e3a3910a20c072432d",
    "student": "④1",
    "standards": [
@@ -11325,14 +11325,6 @@
    "student": "\\pm\\frac{\\sqrt{6}}{3}",
    "standards": [
     "±"
-   ],
-   "expected": false
-  },
-  {
-   "q": "21fc4edf57dc4ad48efe694a83292d92",
-   "student": "② C",
-   "standards": [
-    "②→ C"
    ],
    "expected": false
   },

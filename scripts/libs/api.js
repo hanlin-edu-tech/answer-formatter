@@ -55,6 +55,7 @@ const apis = {
     const url = `https://www.ehanlin.com.tw/msGoogleDoc/Spreadsheet!download?key=${FORMAT_RULE_SHEET_KEY}&gid=${FORMAT_RULE_SHEET_GID_FULL_MATCH}`
     return await fetchSheetWithRetry(axios.get, url)
   },
+  // 沒設定 gid 時回傳 null（沒有通用寫法分頁，SDK 沿用內建表）
   async getVariantMatchSheet() {
     if (!FORMAT_RULE_SHEET_GID_VARIANT_MATCH) {
       logger.info('No variantMatch sheet gid configured, skipping.')

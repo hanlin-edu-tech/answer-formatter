@@ -7,8 +7,10 @@ const RULE_IDS = [
   'removeTailPeriodFormatter', // 答案最後有句號：寫、沒寫句號都可以過關
   'fullwidthComma', // 逗號：全形/半形都可以過關
   'numberFormatter', // 去逗號判斷
+  'chineseNumeralFormatter', // 數字和國字互通（二十四＝24，kb-1005578）
   'caseFormatter', // 大小寫互通
   'fullwidthBracket', // 括號全形半形互通
+  'fullwidthSymbol', // 其他全形符號（！？；＋－＝％…）全形半形互通（kb-1006379）
   'trimLeadingDigit', // 第一個數字前面會去空白
   'removeDigitSpace', // 數字中間的空白會去掉
   'trimLeadingHan', // 第一個國字前面會去空白
@@ -17,16 +19,20 @@ const RULE_IDS = [
   'removeLatinSpace', // 英文字中間的空白會去掉
   'fullwidthSlash', // 斜線全形半形互通
   'removeNumberingFormatter', // 去題號
+  'codeBracketOptional', // 代號括號可有可無（(A)(B)＝AB，kb-1007879）
   'latexFormatter', // LaTeX 方程式轉成一般寫法
   'yearFormatter', // 年代寫法互通（1980s＝1980年代）
-  'interpunctFormatter', // 間隔號互通（．·‧）
+  'dotFormatter', // 點的寫法：分辨小數點和間隔點（數學、自然，kb-1005466）
   'arrowFormatter', // 排序答案的箭頭可有可無
   'phoneticFormatter', // 注音的一聲符號ˉ可有可無
   'outerQuoteOptional', // 最外層成對引號可有可無
   'outerBracketOptional', // 最外層括號可有可無
-  'answerOrder', // 多個答案順序可互換
+  'answerOrder', // 多個答案順序可互換（只管順序，kb-1005031）
+  'separatorInterchange', // 分隔號互通：、 , ， 視為同一種分隔號（kb-1005031）
+  'separatorOptional', // 寫不寫分隔號都算對（kb-1005031，取代部分答案對答「（刪除）← 、」）
   'mathPlusMinus', // ± 可視同正負兩個答案
-  'mathFactorOrder' // 括號因式順序可互換
+  'mathFactorOrder', // 一組一組括號順序可互換
+  'leadingPlusOptional' // 開頭的 + 可省略（+3＝3，kb-1005031）
 ]
 // 勾選意思與 SDK 開關相反的規則ID：表上一律用正面說法（勾選＝空白會去掉，kb-1005022），
 // SDK 與 matchTable 沿用「保留空白」開關，轉檔時反轉，舊版 SDK 讀到的設定不變
@@ -43,7 +49,11 @@ const RENAMED_IDS = {
 }
 // 已拿掉的規則ID：表上還有這一列時忽略並列為警告，不讓 job 失敗，表格可以晚於程式改版
 // （格式：{ 規則ID: '給編輯看的說明' }；fullwidthSpace 曾列在這裡，kb-1005019 改回可切換的規則）
-const LEGACY_IDS = {}
+const LEGACY_IDS = {
+  interpunctFormatter: '「間隔號互通」已拿掉（各科都沒勾，數學、自然改用「點的寫法」，kb-1005466），這一列可以刪掉'
+}
+// 已拿掉、但舊版 SDK 預設開啟的開關：發布的表一律寫成關閉，舊版 SDK 讀新表時判定不變（見 matchTableBuilder.js）
+const RETIRED_SWITCHES = { interpunctFormatter: false }
 // 開啟時兩種寫法應判定「不相等」的規則（改名前的保留空白類）；範例檢查依此決定預期結果
 const KEEP_SWITCHES = Object.keys(RENAMED_IDS)
 // 「規則名稱」只供顯示（錯誤訊息用），可以留空；「規則ID」必填，程式以 ID 比對規則
@@ -53,8 +63,12 @@ const ID_COLUMN = '規則ID'
 const ALL_SUBJECTS = ['全科', '預設']
 // 範例欄（標準寫法、輸入答案、對答呈現）和開關放在同一張分頁，解析開關時略過（範例檢查見 ruleExamples.js）
 const EXAMPLE_COLUMNS = ['標準寫法', '輸入答案', '對答呈現']
+// 備註欄給編輯看（例：規則適用的字元），程式不讀（kb-1006379）
+const NOTE_COLUMN = '備註'
 // 勾選框讀出來是 TRUE / FALSE；也接受 Y / N
 const VALUES = { TRUE: true, FALSE: false, Y: true, N: false }
+
+const { cellOf, quote, rowLabel } = require('./editorMessages')
 
 const __cell = (row, index) => (row?.[index] ?? '').toString().trim()
 const __isRuleId = id => RULE_IDS.includes(id) || id in RENAMED_IDS || id in LEGACY_IDS
@@ -80,7 +94,8 @@ const HEADER_KEYS = {
   SO: '社會',
   STANDARD: '標準寫法',
   INPUT: '輸入答案',
-  DISPLAY: '對答呈現'
+  DISPLAY: '對答呈現',
+  NOTE: NOTE_COLUMN
 }
 // 科目代碼 ↔ 科目名稱。轉出的 matchTable 科目一律用代碼（ruleSubjects、各列 subjects、subjects 的鍵，kb-1006085）；
 // 表頭寫科目名稱或代碼都接受，給人看的訊息換回科目名稱
@@ -92,38 +107,54 @@ const subjectKey = subject => SUBJECT_KEYS[subject] || subject
 const subjectName = subject => SUBJECT_NAMES[subject] || subject
 /**
  * @description 取出表頭與資料列。空白列略過，但資料列保留 Sheet 上的列號，錯誤訊息才對得上。
- * 兩列表頭時回傳換成中文欄名的表頭，並檢查：不認得的英文鍵（unknownKeys）、中文說明列是否被刪掉
+ * 兩列表頭時回傳換成中文欄名的表頭，並檢查：不認得的英文鍵（unknownColumns，含欄位順序）、中文說明列是否被刪掉
  * （說明列的規則ID格是合法 ID，表示那一列其實是資料；missingDescriptionRow 為該列列號）。
+ * headerRowNumber 為表頭（兩列表頭時為英文鍵那一列）的列號，keys 為該列原本填的字。
  * @param {string[][]} sheet
- * @returns {{ header: string[], dataRows: { row: string[], rowNumber: number }[], unknownKeys: string[], missingDescriptionRow: number|null }}
+ * @returns {{ header: string[], keys: string[], headerRowNumber: number, dataRows: { row: string[], rowNumber: number }[], unknownColumns: { key: string, index: number }[], missingDescriptionRow: number|null }}
  */
 const sheetHeader = (sheet = []) => {
   const rows = sheet.map((row, i) => ({ row: row || [], rowNumber: i + 1 })).filter(({ row }) => !__isBlank(row))
   const first = rows[0]?.row || []
+  const headerRowNumber = rows[0]?.rowNumber || 1
   const keys = first.map((_, i) => __cell(first, i))
   if (!keys.includes('RULE_NAME') && !keys.includes('RULE_ID')) {
-    return { header: first, dataRows: rows.slice(1), unknownKeys: [], missingDescriptionRow: null }
+    return { header: first, keys, headerRowNumber, dataRows: rows.slice(1), unknownColumns: [], missingDescriptionRow: null }
   }
   const description = rows[1]
   const idIndex = keys.indexOf('RULE_ID')
   const isData = !!description && idIndex !== -1 && __isRuleId(__cell(description.row, idIndex))
   return {
     header: keys.map(key => HEADER_KEYS[key] ?? ''),
+    keys,
+    headerRowNumber,
     dataRows: rows.slice(2),
-    unknownKeys: keys.filter(key => key !== '' && !(key in HEADER_KEYS)),
+    unknownColumns: keys.map((key, index) => ({ key, index })).filter(({ key }) => key !== '' && !(key in HEADER_KEYS)),
     missingDescriptionRow: isData ? description.rowNumber : null
   }
 }
+// 科目欄可以填的英文鍵（給編輯看的說明用）
+const SUBJECT_COLUMN_KEYS = Object.keys(HEADER_KEYS).filter(key => !['RULE_NAME', 'RULE_ID', 'STANDARD', 'INPUT', 'DISPLAY', 'NOTE'].includes(key))
 /**
- * @description 兩張分頁共用的表頭檢查，回傳錯誤訊息（英文，前綴由呼叫端加）；沒問題時回傳 null。
+ * @description 兩張分頁共用的表頭檢查，回傳給編輯看的問題（{ location, text }，見 editorMessages）；沒問題時回傳空陣列。
+ * 表頭有問題時無法判斷每一欄是什麼，呼叫端不再往下解析。
  * @param {ReturnType<typeof sheetHeader>} parsed
- * @returns {string|null}
+ * @returns {{ location: string, text: string }[]}
  */
-const headerProblem = ({ header, unknownKeys, missingDescriptionRow }) => {
-  if (unknownKeys.length) return `unknown header key ${unknownKeys.map(key => `"${key}"`).join(', ')}`
-  if (missingDescriptionRow) return `row ${missingDescriptionRow} is a rule row, but the row below the English header keys must be the description row`
-  if (!header.some(cell => __cell([cell], 0) === ID_COLUMN)) return `header must have "${ID_COLUMN}"`
-  return null
+const headerProblems = ({ header, headerRowNumber, unknownColumns = [], missingDescriptionRow }) => {
+  if (unknownColumns.length) {
+    return unknownColumns.map(({ key, index }) => ({
+      location: cellOf(index, headerRowNumber),
+      text: ` 的科目代碼${quote(key)}不認得，只能填 ${SUBJECT_COLUMN_KEYS.join('、')}。`
+    }))
+  }
+  if (missingDescriptionRow) {
+    return [{ location: `第 ${missingDescriptionRow} 列`, text: '是規則，但英文表頭下面一列要是中文說明。請在英文表頭下面加回說明列；不確定的話請找工程。' }]
+  }
+  if (!header.some(cell => __cell([cell], 0) === ID_COLUMN)) {
+    return [{ location: `第 ${headerRowNumber} 列`, text: `（表頭）找不到「${ID_COLUMN}」欄（英文表頭是 RULE_ID），請改回原本的表頭。` }]
+  }
+  return []
 }
 
 /**
@@ -153,34 +184,52 @@ const ruleColumns = (header = []) => {
 
 /**
  * @description 解析「設定表」分頁。表頭（單列中文，或第 1 列英文鍵＋第 2 列中文，見 sheetHeader）：
- * 「規則ID」（必填）、「規則名稱」（見 ruleColumns）、範例欄（EXAMPLE_COLUMNS，略過），其餘有表頭的欄位是科目；格子填 TRUE / FALSE（勾選框）或 Y / N，空白表示照 SDK 預設。每一科一欄完整設定，
- * 沒列出的科目才用「全科」那一欄。表頭或內容寫錯時拋錯，讓 job 失敗而不是上傳錯的設定。
+ * 「規則ID」（必填）、「規則名稱」（見 ruleColumns）、範例欄（EXAMPLE_COLUMNS，略過）、備註欄（略過），其餘有表頭的欄位是科目；格子填 TRUE / FALSE（勾選框）或 Y / N，空白表示照 SDK 預設。每一科一欄完整設定，
+ * 沒列出的科目才用「全科」那一欄。
+ * 表頭或內容寫錯時把問題加到 problems（{ sheet, location, text }，見 editorMessages），由呼叫端擋下上傳；
+ * 為了一次列出所有問題，填錯的格子當成空白、有問題的列略過，繼續解析其他列（kb-1005461）。表頭有問題時不解析內容。
  * 已拿掉的規則ID 略過，訊息加到 warnings。
  * @param {string[][]} sheet
  * @param {string[]} [warnings]
+ * @param {object[]} [problems]
  * @returns {{ formatters: object, subjects: Object<string, { formatters: object }> }}
  */
-const parseFormatterSettings = (sheet = [], warnings = []) => {
+const parseFormatterSettings = (sheet = [], warnings = [], problems = []) => {
   if (sheet.every(__isBlank)) return { formatters: {}, subjects: {} }
+  const report = (location, text) => problems.push({ sheet: 'settings', location, text })
 
   const parsed = sheetHeader(sheet)
-  const problem = headerProblem(parsed)
-  if (problem) throw new Error(`Formatter settings sheet: ${problem}`)
-  const { header, dataRows: ruleRows } = parsed
+  const headerIssues = headerProblems(parsed)
+  if (headerIssues.length) {
+    headerIssues.forEach(({ location, text }) => report(location, text))
+    return { formatters: {}, subjects: {} }
+  }
+  const { header, keys, headerRowNumber, dataRows: ruleRows } = parsed
   const { nameIndex, idIndex, ruleOf } = ruleColumns(header)
   const ruleColumnIndexes = [nameIndex, idIndex]
-  const columns = []
-  let hasDefaultColumn = false
+  const candidates = []
   for (let i = 0; i < header.length; i++) {
     const subject = __cell(header, i)
-    if (subject === '' || ruleColumnIndexes.includes(i) || EXAMPLE_COLUMNS.includes(subject)) continue
-    if (columns.some(column => column.subject === subject)) throw new Error(`Formatter settings sheet: duplicate subject "${subject}"`)
-    if (ALL_SUBJECTS.includes(subject)) {
-      if (hasDefaultColumn) throw new Error('Formatter settings sheet: only one default column ("全科" or "預設") is allowed')
-      hasDefaultColumn = true
-    }
-    columns.push({ index: i, subject })
+    if (subject === '' || ruleColumnIndexes.includes(i) || EXAMPLE_COLUMNS.includes(subject) || subject === NOTE_COLUMN) continue
+    candidates.push({ index: i, subject })
   }
+  // 同一科（或預設欄）出現兩次時無法判斷哪一欄才對，列出後不解析內容
+  const headerCells = indexes => indexes.map(index => cellOf(index, headerRowNumber)).join('、')
+  let duplicated = false
+  for (const subject of [...new Set(candidates.map(({ subject }) => subject))]) {
+    const indexes = candidates.filter(column => column.subject === subject).map(({ index }) => index)
+    if (indexes.length > 1) {
+      duplicated = true
+      report(headerCells(indexes), ` 都是${quote(__cell(keys, indexes[0]) || subject)}，同一科只能有一欄，請改回原本的科目代碼。`)
+    }
+  }
+  const defaults = candidates.filter(({ subject }) => ALL_SUBJECTS.includes(subject))
+  if (new Set(defaults.map(({ subject }) => subject)).size > 1) {
+    duplicated = true
+    report(headerCells(defaults.map(({ index }) => index)), ' 都是預設欄，只能有一欄，請刪掉其中一欄。')
+  }
+  if (duplicated) return { formatters: {}, subjects: {} }
+  const columns = candidates
 
   const formatters = {}
   const subjects = {}
@@ -188,36 +237,50 @@ const parseFormatterSettings = (sheet = [], warnings = []) => {
   for (const { subject } of columns) {
     if (!ALL_SUBJECTS.includes(subject)) subjects[subjectKey(subject)] = { formatters: {} }
   }
-  const seen = new Set()
+  // 開關 → 第一次出現的列（列號、規則ID），用來回報重複
+  const seen = new Map()
   ruleRows.forEach(({ row, rowNumber }) => {
     const { name, label, id, problem, legacy, renamedTo } = ruleOf(row)
+    const ruleName = nameIndex === -1 ? '' : __cell(row, nameIndex)
+    const idCell = cellOf(idIndex, rowNumber)
     if (legacy) {
       warnings.push(`設定表第 ${rowNumber} 列「${label}」（${id}）：${legacy}`)
       return
     }
     if (renamedTo) warnings.push(`設定表第 ${rowNumber} 列「${label}」（${id}）：請改用 ${renamedTo}，勾選的意思相反（勾選＝空白會去掉），範例改成開啟時空白會去掉`)
-    if (problem) {
-      const message = {
-        noId: label ? `rule "${label}" has no ${ID_COLUMN}` : `no ${ID_COLUMN}`,
-        unknownId: `unknown ${ID_COLUMN} "${id}"`
-      }[problem]
-      throw new Error(`Formatter settings sheet: ${message} (row ${rowNumber})`)
+    if (problem === 'noId') {
+      report(`${idCell}（${rowLabel(rowNumber, ruleName)}的規則ID）`, '是空的，請填回規則ID。')
+      return
+    }
+    if (problem === 'unknownId') {
+      report(`${idCell}（${rowLabel(rowNumber, ruleName)}的規則ID）`, `填的是${quote(id)}，系統不認得。請改回原本的規則ID；不確定的話請找工程。`)
+      return
     }
     // 改名前後的 ID 對到同一個開關，同時出現也算重複
     const target = switchOf(name)
-    if (seen.has(target.name)) throw new Error(`Formatter settings sheet: duplicate rule "${label}"`)
-    seen.add(target.name)
+    const first = seen.get(target.name)
+    if (first) {
+      const cells = `${cellOf(idIndex, first.rowNumber)}、${idCell}`
+      report(cells, first.id === id
+        ? ` 的規則ID 都是${quote(id)}，同一條規則只能有一列，請刪掉其中一列或改回原本的規則ID。`
+        : ` 的規則ID「${first.id}」「${id}」是同一條規則（改名前後的規則ID），同一條規則只能有一列，請刪掉其中一列。`)
+      return
+    }
+    seen.set(target.name, { rowNumber, id })
 
     // 沒有科目表頭的欄位不該有值，避免漏填表頭而讓整欄設定被忽略
     for (let i = 0; i < row.length; i++) {
       if (__cell(header, i) === '' && __cell(row, i) !== '') {
-        throw new Error(`Formatter settings sheet: row ${rowNumber} has a value under an empty header (column ${i + 1})`)
+        report(cellOf(i, rowNumber), ` 填了${quote((row[i] ?? '').toString())}，但這一欄沒有表頭。請刪掉這格的內容，或在第 ${headerRowNumber} 列填上科目代碼。`)
       }
     }
     for (const { index, subject } of columns) {
       const value = __cell(row, index).toUpperCase()
       if (value === '') continue
-      if (!(value in VALUES)) throw new Error(`Formatter settings sheet: "${label}" / "${subject}" must be TRUE, FALSE or blank, got "${__cell(row, index)}"`)
+      if (!(value in VALUES)) {
+        report(`${cellOf(index, rowNumber)}（${rowLabel(rowNumber, ruleName)}的「${subject}」欄）`, `填的是${quote((row[index] ?? '').toString())}，這一格只能打勾或不打勾。`)
+        continue
+      }
       const enabled = target.invert ? !VALUES[value] : VALUES[value]
       if (ALL_SUBJECTS.includes(subject)) {
         formatters[target.name] = enabled
@@ -229,4 +292,4 @@ const parseFormatterSettings = (sheet = [], warnings = []) => {
   return { formatters, subjects }
 }
 
-module.exports = { RULE_IDS, INVERTED_IDS, RENAMED_IDS, LEGACY_IDS, KEEP_SWITCHES, switchOf, RULE_COLUMN, ID_COLUMN, ALL_SUBJECTS, EXAMPLE_COLUMNS, HEADER_KEYS, SUBJECT_NAMES, subjectKey, subjectName, sheetHeader, headerProblem, ruleColumns, parseFormatterSettings }
+module.exports = { RULE_IDS, INVERTED_IDS, RENAMED_IDS, LEGACY_IDS, RETIRED_SWITCHES, KEEP_SWITCHES, switchOf, RULE_COLUMN, ID_COLUMN, ALL_SUBJECTS, EXAMPLE_COLUMNS, HEADER_KEYS, SUBJECT_NAMES, subjectKey, subjectName, sheetHeader, headerProblems, ruleColumns, parseFormatterSettings }

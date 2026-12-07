@@ -1,6 +1,6 @@
-const { sheetHeader, headerProblem, ruleColumns, switchOf, subjectKey, subjectName } = require('./formatterSettings')
+const { sheetHeader, headerProblems, ruleColumns, switchOf, subjectKey, subjectName } = require('./formatterSettings')
 
-const KINDS = { fullMatch: '完整答案對答表', partialMatch: '部分答案對答表', variantMatch: '異體字對答表' }
+const KINDS = { fullMatch: '完整答案對答表', partialMatch: '部分答案對答表', variantMatch: '通用寫法互換表' }
 const DEFAULT_COLUMN = '預設'
 
 const __text = value => value === '' ? '（刪除）' : value
@@ -52,7 +52,7 @@ const __switchLabels = (settingsSheet) => {
   const labels = {}
   if (!settingsSheet) return labels
   const parsed = sheetHeader(settingsSheet)
-  if (headerProblem(parsed)) return labels
+  if (headerProblems(parsed).length) return labels
   const { ruleOf } = ruleColumns(parsed.header)
   for (const { row } of parsed.dataRows) {
     const { name, label } = ruleOf(row)

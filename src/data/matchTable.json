@@ -2975,7 +2975,9 @@
     "outerBracketOptional": false,
     "answerOrder": true,
     "mathPlusMinus": true,
-    "mathFactorOrder": true
+    "mathFactorOrder": true,
+    "leadingPlusOptional": true,
+    "codeBracketOptional": true
   },
   "subjects": {
     "國文": {
@@ -3004,7 +3006,9 @@
         "outerBracketOptional": true,
         "answerOrder": true,
         "mathPlusMinus": false,
-        "mathFactorOrder": false
+        "mathFactorOrder": false,
+        "leadingPlusOptional": false,
+        "codeBracketOptional": true
       }
     },
     "英文": {
@@ -3033,7 +3037,9 @@
         "outerBracketOptional": true,
         "answerOrder": false,
         "mathPlusMinus": false,
-        "mathFactorOrder": false
+        "mathFactorOrder": false,
+        "leadingPlusOptional": false,
+        "codeBracketOptional": true
       }
     },
     "數學": {
@@ -3062,7 +3068,9 @@
         "outerBracketOptional": false,
         "answerOrder": false,
         "mathPlusMinus": true,
-        "mathFactorOrder": true
+        "mathFactorOrder": true,
+        "leadingPlusOptional": true,
+        "codeBracketOptional": true
       }
     },
     "自然": {
@@ -3091,7 +3099,9 @@
         "outerBracketOptional": true,
         "answerOrder": false,
         "mathPlusMinus": false,
-        "mathFactorOrder": false
+        "mathFactorOrder": false,
+        "leadingPlusOptional": false,
+        "codeBracketOptional": true
       }
     },
     "社會": {
@@ -3120,7 +3130,9 @@
         "outerBracketOptional": true,
         "answerOrder": false,
         "mathPlusMinus": false,
-        "mathFactorOrder": false
+        "mathFactorOrder": false,
+        "leadingPlusOptional": false,
+        "codeBracketOptional": true
       }
     }
   }
