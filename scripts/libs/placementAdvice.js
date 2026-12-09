@@ -24,6 +24,8 @@ const __sameLengthHan = ({ primeText, matchText }) => {
   return primeText !== '' && [primeText, ...matchText].every(text => __HAN.test(text) && [...text].length === length)
 }
 const __ruleLabel = ({ primeText, matchText }) => `${primeText} ← ${matchText.join('、')}`
+// 比對新舊建議用的鍵：不含列號（見 newPlacementAdvice）
+const __withKey = (item) => ({ ...item, key: [item.sheet, item.rule, item.text].join('\n') })
 
 // 學生把完整答案對答的詞換成這一列的另一種寫法時會判錯的例子
 const __partialExamples = (sdk, rule, fullMatch) => {
@@ -64,11 +66,12 @@ const checkPlacement = (sdk, matchTable = {}, rowNumbers = {}) => {
       const examples = __partialExamples(sdk, rule, fullMatch)
       if (!examples.length) return
       const shown = examples.slice(0, __MAX_EXAMPLES).map(example => quote(example)).join('')
-      advice.push({
+      advice.push(__withKey({
         sheet: 'partialMatch',
+        rule: __ruleLabel(rule),
         location: rowLabel(rowNumbers.partialMatch?.[i], __ruleLabel(rule)),
         text: `：這些寫法也出現在完整答案對答的詞裡，學生寫${shown}${examples.length > __MAX_EXAMPLES ? '等' : ''}會判錯。如果這兩種寫法在任何詞裡都能互換，請搬到「通用寫法互換」。`
-      })
+      }))
     })
     // 只套通用寫法互換：完整、部分答案對答拿掉，看兩種寫法是不是已經一樣
     sdk.matchTable = { ...matchTable, fullMatch: [], partialMatch: [] }
@@ -80,11 +83,12 @@ const checkPlacement = (sdk, matchTable = {}, rowNumbers = {}) => {
         return (prime.variantMatch.length || trace.variantMatch.length) && trace.normalized === prime.normalized
       })
       if (!covered.length) return
-      advice.push({
+      advice.push(__withKey({
         sheet: 'fullMatch',
+        rule: group.primeText,
         location: rowLabel(rowNumbers.fullMatch?.[i], group.primeText),
         text: `：${covered.map(text => quote(text)).join('')}經過通用寫法互換已經等於${quote(group.primeText)}，可以刪掉${covered.length === group.matchText.length ? '這一列' : '這個寫法'}。`
-      })
+      }))
     })
   } finally {
     sdk.matchTable = original
@@ -92,4 +96,19 @@ const checkPlacement = (sdk, matchTable = {}, rowNumbers = {}) => {
   return advice
 }
 
-module.exports = { checkPlacement }
+/**
+ * @description 只留這次更新新冒出來的放置建議（kb-1008625）：線上那份表算出來也有的建議，之前按更新時已經跳過，
+ * 不再跳給編輯。用分頁、規則內容、建議文字比對，不看列號：編輯插入或刪除列不會讓舊建議重跳；
+ * 這次新增一列讓別的舊列冒出新建議，文字不同就算新的。抓不到線上的表（null）時全部列出
+ * @param {object} sdk - 已載入的 SDK
+ * @param {object[]} advice - 這次的表的 checkPlacement 結果
+ * @param {object|null} [previousTable] - 線上那份 matchTable.v2.json
+ * @returns {object[]}
+ */
+const newPlacementAdvice = (sdk, advice, previousTable) => {
+  if (!advice.length || !previousTable) return advice
+  const previous = new Set(checkPlacement(sdk, previousTable).map(item => item.key))
+  return advice.filter(item => !previous.has(item.key))
+}
+
+module.exports = { checkPlacement, newPlacementAdvice }
