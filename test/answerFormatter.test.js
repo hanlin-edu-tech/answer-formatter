@@ -215,6 +215,42 @@ describe('answerFormatter', () => {
       expect(answerFormatter.format(input)).toBe(expected)
     })
 
+    // kb-1008398：下標寫不寫大括號，化學式結晶水的點判出來要一樣；小數、上標維持加括號
+    it.each([
+      ['MgC_{2}O_{4}.2H_{2}O', 'MgC_2O_4.2H_2O'],
+      ['KFe(SO_{4})_{2}.12H_{2}O', 'KFe(SO_4)_2.12H_2O'],
+      ['x^{2}.5', 'x^(2).5'],
+      ['x_{1}.5', 'x_(1).5']
+    ])('下標後的點：%s 線性化成 %s', (input, expected) => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [] }
+      expect(answerFormatter.format(input)).toBe(expected)
+      answerFormatter.matchTable = matchTable
+    })
+
+    // 點的寫法只在數學、自然開（kb-1005466），這裡照正式設定打開
+    it.each([
+      ['MgC_2O_4\\cdot2H_2O', 'MgC_{2}O_{4}.2H_{2}O'],
+      ['MgC_2O_4\\cdot2H_2O', 'MgC_2O_{4}.2H_2O'],
+      ['KFe\\left(SO_4\\right)_2\\cdot12H_2O', 'KFe(SO_{4})_{2}.12H_{2}O'],
+      ['CuSO_4\\cdot5H_2O', 'CuSO_{4}.5H_{2}O'],
+      ['MgC_2O_4\\cdot2H_2O', 'MgC_2O_4.2H_2O']
+    ])('化學式結晶水的點：%s = %s', (answer, student) => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [], formatters: { dotFormatter: true } }
+      expect(answerFormatter.equals(answer, student)).toBe(true)
+      answerFormatter.matchTable = matchTable
+    })
+
+    it.each([
+      ['x^{2}3', 'x^{23}'],
+      ['x^{2.5}', 'x^{2}.5'],
+      ['3.14', '3·14'],
+      ['x^{2.5}H', 'x^{2}.5H']
+    ])('仍要分開：%s ≠ %s', (answer, student) => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [], formatters: { dotFormatter: true } }
+      expect(answerFormatter.equals(answer, student)).toBe(false)
+      answerFormatter.matchTable = matchTable
+    })
+
     it.each([
       ['2\\sqrt{ }7', '2\\sqrt{7}'],
       ['\\sqrt[3]{}18', '\\sqrt[3]{18}'],
