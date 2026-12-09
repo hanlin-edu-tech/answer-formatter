@@ -89,13 +89,18 @@ const __hasLooseOperator = function (text) {
 	return false
 }
 // 單一個數後面緊接著數字時，攤平後會黏成另一個數（\sqrt{1}4 與 \sqrt{14}、x^{2}3 與 x^{23}），也要括號
-const __mergesWithNext = function (text, answer, end) {
+// 下標後面是化學式結晶水的點（O_{4}.2H、(SO_{4})_{2}.12H）時不算：點後面的數字接元素符號，
+// 不會和下標黏成小數，加了括號反而和沒寫大括號的 O_4.2H 不同（kb-1008398）
+const __HYDRATE_DOT = /^\.\d+[A-Z]/
+const __mergesWithNext = function (text, answer, end, isSubscript) {
 	if (answer === undefined) return false
-	return /\d$/.test(text) && /[\d.]/.test(answer[__skipSpaces(answer, end)] || '')
+	const next = __skipSpaces(answer, end)
+	if (isSubscript && __HYDRATE_DOT.test(answer.slice(next))) return false
+	return /\d$/.test(text) && /[\d.]/.test(answer[next] || '')
 }
-const __scoped = function (text, isAtom, answer, end) {
+const __scoped = function (text, isAtom, answer, end, isSubscript) {
 	text = text.trim()
-	return isAtom(text) && !__mergesWithNext(text, answer, end) ? text : `(${text})`
+	return isAtom(text) && !__mergesWithNext(text, answer, end, isSubscript) ? text : `(${text})`
 }
 const __isAtom = text => __ATOM.test(text)
 // 上下標接受負的單一個數（x^-1）
@@ -128,7 +133,7 @@ const __linearizeLatex = function (answer) {
 			if ((char === '^' || char === '_') && answer[index + 1] === '{') {
 				const group = __readBraceGroup(answer, index + 1)
 				if (group) {
-					result += char + __scoped(__linearizeLatex(group.content), __isScriptAtom, answer, group.end)
+					result += char + __scoped(__linearizeLatex(group.content), __isScriptAtom, answer, group.end, char === '_')
 					index = group.end
 					continue
 				}
