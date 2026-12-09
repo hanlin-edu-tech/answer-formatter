@@ -27,7 +27,9 @@ const __runJob = async () => {
     fullSheet: await api.getFullMatchSheet(),
     variantSheet: await api.getVariantMatchSheet()
   }
-  const { matchTable, matchTableV1, warnings, problems, advice } = await buildMatchTable(sheets, () => api.loadSdk())
+  // 線上那份表：比對這次改了什麼，也用來只跳新冒出來的放置建議（kb-1008625）；抓不到時為 null
+  const publishedTable = await api.getPublishedMatchTable()
+  const { matchTable, matchTableV1, warnings, problems, advice, newAdvice } = await buildMatchTable(sheets, () => api.loadSdk(), undefined, publishedTable)
   const { updateTime } = matchTable
   warnings.forEach(warning => logger.warning(`Match table warning: ${warning}`))
   if (problems.length) {
@@ -36,7 +38,7 @@ const __runJob = async () => {
     throw new SheetProblemsError(problems)
   }
   // 上傳前和線上的表比對，記下這次改了什麼（kb-1005721）；只寫進 log，不跳給編輯（kb-1005467）
-  const changes = diffMatchTable(await api.getPublishedMatchTable(), matchTable, sheets.settingsSheet)
+  const changes = diffMatchTable(publishedTable, matchTable, sheets.settingsSheet)
   const messages = changeMessages(changes)
   messages.forEach(message => logger.notice(`Match table change: ${message}`))
   // 任一份上傳失敗就拋錯讓 job 失敗，不清 CloudFront（kb-1005828）
@@ -45,8 +47,9 @@ const __runJob = async () => {
   await api.clearCloudFront(['/v1/api/answerFormatter/matchTable.json', '/v1/api/answerFormatter/matchTable.v2.json'])
   // changes 只計真正的變動：沒有變動為 0，抓不到線上的表（沒比對）為 null
   logger.notice('Match table job finished', { updateTime, warnings: warnings.length, changes: changes ? changes.length : null })
+  // log 照舊列出全部建議，給編輯看的只有新冒出來的
   advice.forEach(item => logger.notice(`Match table advice: ${renderProblem(item)}`))
-  return { matchTable, warnings, advice }
+  return { matchTable, warnings, advice: newAdvice }
 }
 
 const app = express()
@@ -60,7 +63,7 @@ app.post('/match-table', async (req, res) => {
   const sheetNames = req.body?.sheetNames
   try {
     // 提醒與變動只寫進 log（__runJob）：企劃要求成功時只顯示更新完成（kb-1005467、kb-1005461）；
-    // 放置建議例外，接在更新完成後面給編輯看（見 libs/placementAdvice.js）。
+    // 放置建議例外，接在更新完成後面給編輯看，只列這次新冒出來的（見 libs/placementAdvice.js，kb-1008625）。
     // warnings 欄位留著給舊版 Apps Script 讀，固定回空陣列
     const { matchTable, advice } = await __runJob()
     res.status(200).json({ success: true, result: matchTable, warnings: [], message: successMessage(matchTable.updateTime, undefined, advice, sheetNames) })
