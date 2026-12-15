@@ -67,17 +67,17 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
 
 考寫法本身的知識向度（附加問句考否定縮寫、大數讀寫考國字或數字寫法）列在「知識向度限定」分頁（後端環境變數 `FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT` 指定 gid；沒設定時不讀，`matchTable.v2.json` 不帶 `dimensionLimits`，所有題目照常判定）。這些題目不套用完整答案對答與數字和國字互通，見上方 `options.dimension`。
 
-| ENABLED | SUBJECT | DIMENSION | NAME |
-| --- | --- | --- | --- |
-| 啟用 | 科目代碼 | 知識向度 | 名稱（程式不讀） |
-| TRUE | E-MA | M-07-06 | 假分數與帶分數 |
-| FALSE | J-EN | E-1-14-1 | 附加問句 |
+| enabled | SUBJECT_NAME | SUBJECT | DIMENSION | NOTE |
+| --- | --- | --- | --- | --- |
+| 啟用 | 科目 | 科目代碼 | 知識向度 | 備註 |
+| TRUE | 國小數學 | E-MA | M-07-06 | 假分數與帶分數 |
+| FALSE | 國中英語 | J-EN | E-1-14-1 | 附加問句 |
 
-- 表頭兩列，同其他分頁；欄位依英文欄位ID找，不限順序。`ENABLED` 沒勾的列暫停套用，空白視為啟用；`ENABLED`、`NAME` 可以不放
-- `SUBJECT` 填總庫科目代碼（`E-MA`、`J-EN`）：同一個知識向度代碼在不同科目可能是不同知識點。題目標了多個科目時任一個對上就算
+- 表頭兩列，同其他分頁；欄位依英文欄位ID找，不限順序。`enabled`（也可寫 `ENABLED`）沒勾的列暫停套用，空白視為啟用；只有 `SUBJECT`、`DIMENSION` 必填
+- 程式只讀 `SUBJECT`（總庫科目代碼 `E-MA`、`J-EN`）：同一個知識向度代碼在不同科目可能是不同知識點。表上由編輯在 `SUBJECT_NAME` 下拉選單選中文科目，`SUBJECT` 用公式帶出代碼；`SUBJECT_NAME`、`NOTE` 程式不讀。題目標了多個科目時任一個對上就算
 - `DIMENSION` 寫哪一層就包含底下各層：`M-07-06` 命中 `M-07-06`、`M-07-06-01-03`，不命中 `M-07-061`
 - 不看學程：國小數學的代碼在 106、107 學程多半是別的知識點，但現在的國小生都是 110 年以後入學
-- 科目代碼、知識向度格式不對，啟用欄不是勾選，或同一科目＋知識向度重複時，擋下上傳並告訴編輯哪一格要改
+- 科目代碼、知識向度格式不對，啟用欄不是勾選，或同一科目＋知識向度重複時，擋下上傳並告訴編輯哪一格要改；有 `SUBJECT_NAME` 欄時，代碼帶不出來的訊息指向「科目」欄，請編輯從選單重選
 
 輸出：`"dimensionLimits": [{ "subject": "E-MA", "dimension": "M-07-06" }]`；v1 不帶。
 
