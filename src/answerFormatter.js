@@ -4,6 +4,7 @@ const allFormatters = require('./libs/formatters')
 const latex = require('./libs/latex')
 const subjects = require('./libs/subjects')
 const questionText = require('./libs/questionText')
+const dimensionLimit = require('./libs/dimensionLimit')
 const trueFalse = require('./libs/trueFalse')
 const defaultTable = require('./data/matchTable.json')
 
@@ -57,9 +58,11 @@ const withDefaultVariantMatch = function (remoteTable) {
 }
 
 // options.subject 可傳總庫科目代碼（見 libs/subjects），進入流程前先轉成設定表的科目名稱；
-// options.stem、preamble（題目文字）先判斷好依題目決定的規則（見 libs/questionText）
+// options.stem、preamble（題目文字）先判斷好依題目決定的規則（見 libs/questionText）；
+// options.dimension（知識向度）要在科目轉成名稱之前比對，表上的清單寫的是總庫科目代碼（見 libs/dimensionLimit）
 const __withSubject = function (options) {
 	options = questionText.withQuestionText(options)
+	options = dimensionLimit.withDimension(options, answerFormatter.matchTable)
 	if (options?.subject === undefined || options.subject === null) return options
 	const subject = subjects.normalize(options.subject)
 	return subject === options.subject ? options : { ...options, subject }
@@ -142,8 +145,10 @@ const answerFormatter = {
 	 * subject 可傳科目名稱，或總庫科目代碼（例：'J-MA'，多個代碼可用陣列或逗號分隔，取第一個對應得到的）。
 	 * stem、preamble：該小題的題幹與大題說明（可為 HTML）。題目有「因式分解」時，設定表勾了「一組一組括號順序可互換」
 	 * 才會交換括號順序；沒帶題目文字時不換（kb-1008098，見 libs/questionText）。
+	 * dimension：題目的知識向度（item.json 的 metadata「知識向度」）。subject 帶總庫科目代碼、且科目與知識向度在對答表
+	 * 「知識向度限定」分頁上時，完整答案對答與數字和國字互通都不套用（kb-1009347，見 libs/dimensionLimit）。
 	 * @param {string} answer 
-	 * @param {{ subject?: string|string[], stem?: string, preamble?: string }} [options]
+	 * @param {{ subject?: string|string[], stem?: string, preamble?: string, dimension?: string|string[] }} [options]
 	 * @returns {string}
 	 */
 	format(answer, options) {
@@ -183,7 +188,9 @@ const answerFormatter = {
 		const structure = structured === null ? null : { before: result, after: structured }
 		// subject 只回報表上有定義的科目，呼叫端可據此確認分科規則是否真的套用
 		const subject = allFormatters.subjectOf(answerFormatter, options)
-		return { input: answer, subject, normalized: structured ?? result, ...trace, steps, structure }
+		// 命中「知識向度限定」的那一列（{ subject, dimension }），沒命中為 null（kb-1009347）
+		const limit = dimensionLimit.limitOf(options)
+		return { input: answer, subject, dimensionLimit: limit, normalized: structured ?? result, ...trace, steps, structure }
 	},
 
 	/**

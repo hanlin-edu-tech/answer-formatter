@@ -82,6 +82,17 @@ const __diffSwitches = (published = {}, matchTable = {}, settingsSheet) => {
   return lines
 }
 
+// 知識向度限定清單（kb-1009347）：多了、少了哪些科目＋知識向度
+const __diffDimensions = (published = {}, matchTable = {}) => {
+  const keyOf = ({ subject, dimension }) => `${subject} ${dimension}`
+  const before = new Set((published.dimensionLimits || []).map(keyOf))
+  const after = new Set((matchTable.dimensionLimits || []).map(keyOf))
+  return [
+    ...[...before].filter(key => !after.has(key)).map(key => `知識向度限定：少了（停用或刪除）${key}`),
+    ...[...after].filter(key => !before.has(key)).map(key => `知識向度限定：多了 ${key}`)
+  ]
+}
+
 /**
  * @description 比對線上的 matchTable.v2.json 與即將上傳的表，列出這次轉檔改了什麼，讓轉表者確認是不是預期的改動
  * （kb-1005721）。對答表停用的列不會輸出，與刪除分不出來，一律寫成「少了（停用或刪除）」。
@@ -94,7 +105,8 @@ const diffMatchTable = (published, matchTable, settingsSheet = null) => {
   if (!published) return null
   return [
     ...Object.entries(KINDS).flatMap(([kind, label]) => __diffRows(label, __keyedRows(published[kind]), __keyedRows(matchTable[kind]))),
-    ...__diffSwitches(published, matchTable, settingsSheet)
+    ...__diffSwitches(published, matchTable, settingsSheet),
+    ...__diffDimensions(published, matchTable)
   ]
 }
 

@@ -13,6 +13,9 @@ const generalConfig = {
   // 「設定表」分頁（各科套用哪些 formatter，見 libs/formatterSettings.js）。同一張分頁也放各規則的範例
   // （見 libs/ruleExamples.js）；job 上傳前用 S3 上的 SDK（latest）檢查範例，不符就失敗不上傳。
   FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS: process.env.FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS || '470764885',
+  // 「知識向度限定」分頁（見 libs/dimensionSheet.js，kb-1009347）。沒設定時不讀，matchTable 不帶 dimensionLimits，
+  // SDK 對所有知識向度照常判定。正式分頁建好後再把 gid 寫成預設值；測試機在 Cloud Run 環境變數指向測試分頁
+  FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT: process.env.FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT || '',
   PORT: parseInt(process.env.PORT) || 8080,
   GEMINI_API_URL: process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || 'GEMINI_API_KEY'

@@ -25,7 +25,8 @@ const __runJob = async () => {
     settingsSheet: await __getSettingsSheet(),
     partialSheet: await api.getPartialMatchSheet(),
     fullSheet: await api.getFullMatchSheet(),
-    variantSheet: await api.getVariantMatchSheet()
+    variantSheet: await api.getVariantMatchSheet(),
+    dimensionSheet: await api.getDimensionLimitSheet()
   }
   // 線上那份表：比對這次改了什麼，也用來只跳新冒出來的放置建議（kb-1008625）；抓不到時為 null
   const publishedTable = await api.getPublishedMatchTable()
