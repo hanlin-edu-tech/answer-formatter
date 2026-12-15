@@ -760,6 +760,68 @@ describe('answerFormatter', () => {
     })
   })
 
+  describe('知識向度限定（kb-1009347）', () => {
+    const table = {
+      fullMatch: [{ primeText: 'is not', matchText: ['isn’t', "isn't"] }, { primeText: '大韓民國', matchText: ['韓國'] }],
+      partialMatch: [{ primeText: "'", matchText: ['’'] }, { primeText: 'km', matchText: ['公里'] }],
+      ruleSubjects: ['EN', 'MA'],
+      subjects: { 數學: { formatters: { chineseNumeralFormatter: true } }, 英文: { formatters: {} } },
+      dimensionLimits: [{ subject: 'J-EN', dimension: 'E-1-14-1' }, { subject: 'E-MA', dimension: 'M-07-06' }, { subject: 'E-MA', dimension: 'M-07-01-02-01' }]
+    }
+    beforeEach(() => { answerFormatter.matchTable = table })
+    afterAll(() => { answerFormatter.matchTable = matchTable })
+
+    it('命中時不套用完整答案對答：附加問句的縮寫不能展開', () => {
+      const tag = { subject: ['J-EN'], dimension: 'E-1-14-1' }
+      expect(answerFormatter.equals('isn’t', 'is not', tag)).toBe(false)
+      expect(answerFormatter.equals('is not', 'isn’t', tag)).toBe(false)
+      // 撇號寫法不同仍靠部分答案對答互通
+      expect(answerFormatter.equals('isn’t', "isn't", tag)).toBe(true)
+      // 沒命中時照舊展開
+      expect(answerFormatter.equals('isn’t', 'is not', { subject: ['J-EN'], dimension: 'E-1-13-1' })).toBe(true)
+      expect(answerFormatter.equals('isn’t', 'is not', { subject: ['J-EN'] })).toBe(true)
+    })
+
+    it('命中時數字和國字不互通，部分答案對答照常', () => {
+      const tag = { subject: 'E-MA', dimension: 'M-07-01-02-01' }
+      expect(answerFormatter.equals('2030000', '203萬', tag)).toBe(false)
+      expect(answerFormatter.equals('二萬', '20000', tag)).toBe(false)
+      expect(answerFormatter.equals('2030000', '2030000', tag)).toBe(true)
+      expect(answerFormatter.equals('7.8km', '7.8公里', tag)).toBe(true)
+      expect(answerFormatter.equals('2030000', '203萬', { subject: 'E-MA', dimension: 'M-07-01-03-01' })).toBe(true)
+    })
+
+    it('表上寫哪一層就包含底下各層', () => {
+      for (const dimension of ['M-07-06', 'M-07-06-01-03']) {
+        expect([dimension, answerFormatter.equals('2', '二', { subject: 'E-MA', dimension })]).toEqual([dimension, false])
+      }
+      for (const dimension of ['M-07-061', 'M-07-0', 'M-07']) {
+        expect([dimension, answerFormatter.equals('2', '二', { subject: 'E-MA', dimension })]).toEqual([dimension, true])
+      }
+    })
+
+    it('科目要用總庫代碼對上；題目有多個科目或多個知識向度時任一對上就算', () => {
+      expect(answerFormatter.equals('2', '二', { subject: 'J-MA', dimension: 'M-07-06' })).toBe(true)
+      expect(answerFormatter.equals('2', '二', { subject: '數學', dimension: 'M-07-06' })).toBe(true)
+      expect(answerFormatter.equals('2', '二', { subject: ['E-NA', 'E-MA'], dimension: 'M-07-06' })).toBe(false)
+      expect(answerFormatter.equals('2', '二', { subject: 'E-MA', dimension: 'M-01-01;M-07-06-01-03' })).toBe(false)
+      expect(answerFormatter.equals('2', '二', { subject: 'E-MA', dimension: ['M-01-01', 'M-07-06'] })).toBe(false)
+    })
+
+    it('表上沒有清單（舊的表）或沒帶知識向度時判定不變', () => {
+      answerFormatter.matchTable = { ...table, dimensionLimits: undefined }
+      expect(answerFormatter.equals('isn’t', 'is not', { subject: 'J-EN', dimension: 'E-1-14-1' })).toBe(true)
+      answerFormatter.matchTable = table
+      expect(answerFormatter.equals('2', '二', { subject: 'E-MA' })).toBe(true)
+    })
+
+    it('explain() 回報命中的那一列', () => {
+      expect(answerFormatter.explain('203萬', { subject: 'E-MA', dimension: 'M-07-01-02-01-02' }).dimensionLimit).toEqual({ subject: 'E-MA', dimension: 'M-07-01-02-01' })
+      expect(answerFormatter.explain('203萬', { subject: 'E-MA', dimension: 'M-10-01' }).dimensionLimit).toBe(null)
+      expect(answerFormatter.explain('203萬', { subject: 'E-MA', dimension: 'M-07-01-02-01' }).fullMatch).toBe(null)
+    })
+  })
+
   describe('phoneticFormatter', () => {
     it('should transform phonetic symbols', () => {
       expect(answerFormatter.format('ˉㄅ')).toBe('ㄅ')

@@ -21,6 +21,8 @@ const answerFormatter = require('answer-formatter')
 
 `options.stem`、`options.preamble` 傳該小題的題幹與大題說明（item.json 的 `content.questions[i].stem`、`content.preamble`，可為 HTML）。依題目決定的規則由 SDK 自己判斷，呼叫端只傳文字：「一組一組括號順序可互換」（`mathFactorOrder`）要設定表該科有勾、而且題目有「因式分解」才生效（HTML 標籤切開也找得到）；沒帶題目文字時 `(x-2)(x+1)` 不等於 `(x+1)(x-2)`，自然「請依序寫出」的 `(A)(E)(F)` 也不會被換順序（kb-1008098，見 `src/libs/questionText.js`）。題目有「讀作」「怎麼讀」「國字」時，數字和國字不互通（`chineseNumeralFormatter`，kb-1008640）。SDK 只看傳進來的文字，不會另外讀題目。批改服務（ms-check-answer）與作答元件（question-item-api）讀題目時帶上，各產品不用改。
 
+`options.dimension` 傳題目的知識向度（item.json 的 `metadata["知識向度"]`，可為陣列或以逗號、分號分開的字串）。`subject` 帶總庫科目代碼、而且科目與知識向度在「知識向度限定」分頁上時，只收標準答案（與呼叫端併入的建議答案）：完整答案對答（縮寫展開、同義詞）與數字和國字互通都不套用，部分答案對答、通用寫法互換與其他格式整理照常（kb-1009347，見下方「知識向度限定」與 `src/libs/dimensionLimit.js`）。`subject` 只寫科目名稱（`數學`）時分不出國小或國中，不會命中。`explain()` 的 `dimensionLimit` 回報命中的那一列。
+
 依設定表開啟時，英文 formatter 會忽略答案最外層一組成對引號，字內撇號仍保留；外層括號 formatter 只略過包住整串答案的一對括號，座標 tuple 保留。各科可依設定表把頂層以分隔號分開的答案視為順序不拘、展開 `±`、交換完整相鄰括號因式順序（見「多個答案與分隔號」）。這些答案結構規則在 `format()` 的最後一步執行：不分順序或有 `±` 時，多個答案標準化後排序，以「、」接成一串（例：`5，-3` → `-3、5`、`±3` → `-3、3`、`(x-2)(x+1)` → `(x+1)(x-2)`）。`equals()` 先比對兩邊 `format()` 的結果，不同時再依分隔號規則比對。
 
 ### 分科對答規則
@@ -60,6 +62,24 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
   "subjects": { "PC": { "formatters": { "caseFormatter": true } } }
 }
 ```
+
+### 知識向度限定（kb-1009347）
+
+考寫法本身的知識向度（附加問句考否定縮寫、大數讀寫考國字或數字寫法）列在「知識向度限定」分頁（後端環境變數 `FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT` 指定 gid；沒設定時不讀，`matchTable.v2.json` 不帶 `dimensionLimits`，所有題目照常判定）。這些題目不套用完整答案對答與數字和國字互通，見上方 `options.dimension`。
+
+| ENABLED | SUBJECT | DIMENSION | NAME |
+| --- | --- | --- | --- |
+| 啟用 | 科目代碼 | 知識向度 | 名稱（程式不讀） |
+| TRUE | E-MA | M-07-06 | 假分數與帶分數 |
+| FALSE | J-EN | E-1-14-1 | 附加問句 |
+
+- 表頭兩列，同其他分頁；欄位依英文欄位ID找，不限順序。`ENABLED` 沒勾的列暫停套用，空白視為啟用；`ENABLED`、`NAME` 可以不放
+- `SUBJECT` 填總庫科目代碼（`E-MA`、`J-EN`）：同一個知識向度代碼在不同科目可能是不同知識點。題目標了多個科目時任一個對上就算
+- `DIMENSION` 寫哪一層就包含底下各層：`M-07-06` 命中 `M-07-06`、`M-07-06-01-03`，不命中 `M-07-061`
+- 不看學程：國小數學的代碼在 106、107 學程多半是別的知識點，但現在的國小生都是 110 年以後入學
+- 科目代碼、知識向度格式不對，啟用欄不是勾選，或同一科目＋知識向度重複時，擋下上傳並告訴編輯哪一格要改
+
+輸出：`"dimensionLimits": [{ "subject": "E-MA", "dimension": "M-07-06" }]`；v1 不帶。
 
 ### 多個答案與分隔號（kb-1005031）
 

@@ -1,5 +1,6 @@
 const latex = require('./latex.js')
 const chineseNumeral = require('./chineseNumeral.js')
+const dimensionLimit = require('./dimensionLimit')
 const subjects = require('./subjects.js')
 const questionText = require('./questionText.js')
 
@@ -360,7 +361,10 @@ const __profile = function (answerFormatter, options) {
  * @param {{ subject?: string }} [options]
  */
 const synonymsFormatter = function (answer, answerFormatter, trace, options) {
-	const { variantMatch, fullMatch, partialMatch } = __profile(answerFormatter, options).rules
+	const rules = __profile(answerFormatter, options).rules
+	const { variantMatch, partialMatch } = rules
+	// 知識向度限定的題目不套用完整答案對答（縮寫展開、同義詞，kb-1009347，見 libs/dimensionLimit）
+	const fullMatch = dimensionLimit.limitOf(options) ? [] : rules.fullMatch
 
 	answer = __applyPartialRules(answer, variantMatch, trace?.variantMatch)
 
@@ -464,9 +468,10 @@ const numberFormatter = function (answer) {
 // libs/chineseNumeral.js），兩邊都轉成阿拉伯數字，學生寫哪一種都對得上。含其他字就不轉（「3心2意」「三十：七」）；
 // 多個答案依分隔號拆段後各段分別轉（見 __parseStructure）。
 // 不套用到對答表上的字串（見 __profile）：表上單獨的「二」「三」轉成數字後，「二 → 2」這類列會跟著失效。
-// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）
+// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）；
+// 知識向度限定的題目也不轉（kb-1009347，見 libs/dimensionLimit）
 const chineseNumeralFormatter = function (answer, answerFormatter, _, options) {
-	if (questionText.readingOf(options)) return answer
+	if (questionText.readingOf(options) || dimensionLimit.limitOf(options)) return answer
 	return chineseNumeral.toArabic(answer) ?? answer
 }
 

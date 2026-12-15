@@ -10,13 +10,15 @@ const SHEET_LABELS = {
   settings: '設定表',
   fullMatch: '完整答案對答',
   partialMatch: '部分答案對答',
-  variantMatch: '通用寫法互換'
+  variantMatch: '通用寫法互換',
+  dimensionLimit: '知識向度限定'
 }
 const SHEET_GID_KEYS = {
   settings: 'FORMAT_RULE_SHEET_GID_FORMATTER_SETTINGS',
   fullMatch: 'FORMAT_RULE_SHEET_GID_FULL_MATCH',
   partialMatch: 'FORMAT_RULE_SHEET_GID_PARTIAL_MATCH',
-  variantMatch: 'FORMAT_RULE_SHEET_GID_VARIANT_MATCH'
+  variantMatch: 'FORMAT_RULE_SHEET_GID_VARIANT_MATCH',
+  dimensionLimit: 'FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT'
 }
 const MODE_LABELS = { TEST: '測試機', PROD: '正式機' }
 

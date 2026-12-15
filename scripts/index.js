@@ -25,7 +25,8 @@ const __runJob = async () => {
     settingsSheet: await __getSettingsSheet(),
     partialSheet: await api.getPartialMatchSheet(),
     fullSheet: await api.getFullMatchSheet(),
-    variantSheet: await api.getVariantMatchSheet()
+    variantSheet: await api.getVariantMatchSheet(),
+    dimensionSheet: await api.getDimensionLimitSheet()
   }
   const { matchTable, matchTableV1, warnings, problems, advice } = await buildMatchTable(sheets, () => api.loadSdk())
   const { updateTime } = matchTable
