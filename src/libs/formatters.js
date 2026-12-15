@@ -281,7 +281,10 @@ const __DEFAULT_SWITCHES = {
 	// kb-1005031：預設關閉，由設定表各科勾選。分隔號互通：、 , ， 視為同一種分隔號（separatorInterchange formatter）；
 	// 寫不寫分隔號都算對：一邊有分隔號、另一邊沒有時，接起來相同就相等（只有 equals() 會套用）
 	separatorInterchange: false,
-	separatorOptional: false
+	separatorOptional: false,
+	// 「或」當分隔號（kb-1009320）：預設關閉，由設定表各科勾選（只勾數學）。比對對象括號外有「或」時，
+	// 「或」「、」「,」「，」都當分隔號、各段不分順序（5或-6＝-6,5），見 __parseStructure
+	orSeparator: false
 }
 // 只採用認得的 formatter 名稱且值為布林；其餘忽略，表上打錯字不會讓 SDK 出錯
 const __pickSwitches = function (switches) {
@@ -565,6 +568,13 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
 		.some(piece => runFormatters(piece).startsWith('±'))
 }
 
+// 比對對象括號外有沒有「或」（kb-1009320）：方程式格的 \text{或} 也算；括號裡的「或」不算
+const __hasOrSeparator = function (answer) {
+	const text = __unwrapTextSeparators(`${answer ?? ''}`)
+	if (!text.includes('或')) return false
+	return __splitOutsideBrackets(text, char => char === '或').length > 1
+}
+
 // 答案結構（kb-1005031）：答案依括號外的「、」拆成多段（分隔號互通開著時「,」「，」已由 separatorInterchange
 // 換成「、」），各段分別跑一般 formatter，再依開關標準化：
 // - 多個答案順序可互換（answerOrder）：各段不分順序
@@ -573,22 +583,26 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
 //   其他時候「或」是普通字（「或許」不拆）。中間的 ± 不展開（3±√3 ≠ 3+√3、3-√3，kb-1008093）
 // - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序；題目（options.stem／preamble）有「因式分解」才排序
 //   （kb-1008098，見 libs/questionText）
+// - 「或」當分隔號（orSeparator）：比對對象括號外有「或」時，「或」「,」「，」也當分隔號，不看分隔號互通，
+//   各段不分順序，不看 answerOrder（5或-6＝-6,5＝5、-6，kb-1009320）。只在有「或」時生效，其他答案照原本的開關
 // 各科由開關決定，不再只限國文、數學。
 /**
  * @param {string} answer - 原始答案（還沒跑 formatter）
  * @param {(text: string) => string} runFormatters - 以同樣設定跑一般 formatter（含 separatorInterchange、對答表）
  * @param {object} switches - 該科實際的開關
- * @param {{ plusMinus?: boolean, keepEdgeSeparators?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號；
+ * @param {{ plusMinus?: boolean, orSeparator?: boolean, keepEdgeSeparators?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號；
+ *   orSeparator：比對對象括號外有「或」且勾了「或」當分隔號，「,」「，」「或」也當分隔號，各段不分順序；
  *   keepEdgeSeparators：頭尾多打的分隔號照樣算一段（標準答案本身是標點符號時，見 answerFormatter.__structuralEquals）
- * @returns {{ pieces: string[], values: string[], unordered: boolean, plusMinus: boolean }|null}
+ * @returns {{ pieces: string[], values: string[], unordered: boolean, plusMinus: boolean, orSeparator: boolean }|null}
  *   pieces：拆開後各段跑過一般 formatter 的結果；values：再經 ± 展開、去開頭 +、因式排序的結果。
  *   拆不開（分隔號前後是空的）時回傳 null
  */
-const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false, keepEdgeSeparators = false } = {}) {
+const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false, orSeparator = false, keepEdgeSeparators = false } = {}) {
 	const raw = __unwrapTextSeparators(`${answer ?? ''}`)
 	const text = switches.separatorInterchange === true ? separatorInterchange(raw) : raw
+	const extraSeparators = plusMinusSeparators || orSeparator
 	const isSeparator = (char, i) => char === '、' ||
-		(plusMinusSeparators && (char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i))))
+		(extraSeparators && (char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i))))
 	let rawPieces = __splitOutsideBrackets(text, isSeparator)
 	// 寫不寫分隔號都算對時，頭尾多打的分隔號不算一段（「甲、」＝「甲」）
 	if (switches.separatorOptional === true && !keepEdgeSeparators && rawPieces.some(piece => piece.trim() !== '')) {
@@ -607,7 +621,7 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 		values.push(...expanded)
 	}
 	const normalized = values.map(value => __normalizeValue(value, switches))
-	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus, plusMinus }
+	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus || orSeparator, plusMinus, orSeparator }
 }
 // 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序
 const __normalizeValue = function (value, switches) {
@@ -620,12 +634,14 @@ const __normalizeValue = function (value, switches) {
 const __formatStructure = function (answer, formatted, runFormatters, options, switches) {
 	// 有開頭是 ± 的答案時「,」「，」「或」也當分隔號，和 equals() 一致（±2i或±2 → 四個答案）
 	const plusMinusSeparators = switches.mathPlusMinus === true && __hasLeadingPlusMinus(answer, runFormatters)
-	const parsed = __parseStructure(answer, runFormatters, switches, { plusMinus: plusMinusSeparators })
+	// 有「或」時同理（kb-1009320）：-6或5 → -6、5
+	const orSeparator = switches.orSeparator === true && __hasOrSeparator(answer)
+	const parsed = __parseStructure(answer, runFormatters, switches, { plusMinus: plusMinusSeparators, orSeparator })
 	if (!parsed) return null
 	const { pieces, values, unordered, plusMinus } = parsed
 	// 照順序比、沒有 ± 且各段沒被改寫時不算結構：沿用整段結果，部分答案對答「（刪除）← 、」這類列照常生效。
 	// 整段結果也照單一答案標準化：「(甲)、(丙)」被對答表刪掉頓號後，要和「(甲)(丙)」一樣排因式
-	if (!plusMinus && (!unordered || pieces.length === 1) && values.join('、') === pieces.join('、')) {
+	if (!plusMinus && !orSeparator && (!unordered || pieces.length === 1) && values.join('、') === pieces.join('、')) {
 		const whole = __normalizeValue(formatted, switches)
 		return whole === formatted ? null : whole
 	}
@@ -710,6 +726,7 @@ formatters.formatStructure = (answer, formatted, runFormatters, options, switche
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）
 formatters.parseStructure = (answer, runFormatters, switches, options) => __parseStructure(answer, runFormatters, switches, options)
 formatters.hasLeadingPlusMinus = (answer, runFormatters) => __hasLeadingPlusMinus(answer, runFormatters)
+formatters.hasOrSeparator = answer => __hasOrSeparator(answer)
 // 可由表開關的 formatter 名稱；後端「科目設定」分頁的表頭對照以此為準（見測試）
 formatters.switchable = Object.keys(__DEFAULT_SWITCHES)
 

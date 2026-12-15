@@ -1974,6 +1974,51 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.format('x±3', subject)).toBe('x±3')
   })
 
+  it('勾了「或」當分隔號：有「或」時或、頓號、逗號都當分隔號且不分順序（kb-1009320）', () => {
+    // 數學科實際的勾選：不勾順序互換、分隔號互通，寫不寫分隔號有勾
+    answerFormatter.matchTable = tableWith({ separatorOptional: true, mathPlusMinus: true, orSeparator: true })
+    const cases = [
+      ['－6 或 5', '5或-6', true],
+      ['－6 或 5', '5,-6', true],
+      ['－6 或 5', '5，-6', true],
+      ['－6 或 5', '5、-6', true],
+      ['－6 或 5', '-6或5', true],
+      ['－6 或 5', '5', false],
+      ['－6 或 5', '5-6', false],
+      ['－6 或 5', '5或-6或7', false],
+      ['5、-6', '-6或5', true],
+      ['x≧2 或 x≦－3', 'x≦-3或x≧2', true],
+      ['（－1，－1，－1）或（3，3，3）', '(3,3,3),(-1,-1,-1)', true],
+      ['（－1，－1，－1）或（3，3，3）', '(-1,-1,-1)', false],
+      ['5\\text{或}-6', '-6,5', true],
+      ['12,345 或 1', '1或12,345', true],
+      // 千分位逗號不拆
+      ['12,345 或 1', '12或345或1', false],
+      // 括號裡的「或」不拆
+      ['(甲或乙)、丙', '丙、(甲或乙)', false],
+      // 沒有「或」時照原本的開關：不分順序、逗號互通都沒勾
+      ['5、-6', '-6、5', false],
+      ['5、-6', '5,-6', false],
+      ['甲丙', '甲、丙', true]
+    ]
+    for (const [standard, student, expected] of cases) {
+      expect([standard, student, answerFormatter.equals(standard, student, subject)]).toEqual([standard, student, expected])
+    }
+    // format() 也把「或」當分隔號並排序，和 equals() 一致
+    expect(answerFormatter.format('5或-6', subject)).toBe('-6、5')
+    expect(answerFormatter.format('－6 或 5', subject)).toBe('-6、5')
+    expect(answerFormatter.format('5,-6', subject)).toBe('5,-6')
+    // 頭尾多打的「或」和頓號一樣不算一段（寫不寫分隔號有勾時，同「甲、」＝「甲」）
+    expect(answerFormatter.equals('或 π', 'π', subject)).toBe(true)
+  })
+
+  it('沒勾「或」當分隔號時「或」是普通字（kb-1009320）', () => {
+    answerFormatter.matchTable = tableWith({ answerOrder: true, separatorInterchange: true, separatorOptional: true })
+    expect(answerFormatter.equals('－6 或 5', '5或-6', subject)).toBe(false)
+    expect(answerFormatter.equals('萬善爺或有應公', '有應公或萬善爺', subject)).toBe(false)
+    expect(answerFormatter.format('5或-6', subject)).toBe('5或-6')
+  })
+
   it('方程式格小鍵盤打的 \\text{、} 也是分隔號（kb-1008355）', () => {
     answerFormatter.matchTable = tableWith({ answerOrder: true, separatorInterchange: true, mathPlusMinus: true })
     const cases = [

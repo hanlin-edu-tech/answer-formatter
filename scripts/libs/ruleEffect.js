@@ -26,7 +26,8 @@ const STRUCTURE_LABELS = {
   answerOrder: '多個答案順序可互換',
   mathPlusMinus: '± 可視同正負兩個答案',
   mathFactorOrder: '一組一組括號順序可互換',
-  leadingPlusOptional: '開頭的 + 可省略'
+  leadingPlusOptional: '開頭的 + 可省略',
+  orSeparator: '「或」當分隔號'
 }
 
 // 改變這個答案的答案結構規則：逐條關掉，結果跟著變的就是它
