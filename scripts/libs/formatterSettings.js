@@ -32,7 +32,8 @@ const RULE_IDS = [
   'separatorOptional', // 寫不寫分隔號都算對（kb-1005031，取代部分答案對答「（刪除）← 、」）
   'mathPlusMinus', // ± 可視同正負兩個答案
   'mathFactorOrder', // 一組一組括號順序可互換
-  'leadingPlusOptional' // 開頭的 + 可省略（+3＝3，kb-1005031）
+  'leadingPlusOptional', // 開頭的 + 可省略（+3＝3，kb-1005031）
+  'relationOrder' // 關係式左右可反寫：a>3＝3<a、-3≦x≦2＝2≧x≧-3、x+y=18＝18=x+y；題目要求順序時不反寫（kb-1007518）
 ]
 // 勾選意思與 SDK 開關相反的規則ID：表上一律用正面說法（勾選＝空白會去掉，kb-1005022），
 // SDK 與 matchTable 沿用「保留空白」開關，轉檔時反轉，舊版 SDK 讀到的設定不變

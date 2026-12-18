@@ -276,6 +276,9 @@ const __DEFAULT_SWITCHES = {
 	// 開頭的 + 可省略（+3＝3）：原本綁在 mathPlusMinus、mathFactorOrder 上，自然科勾因式順序時連帶讓 +2＝2，
 	// 拆成獨立開關由設定表各科勾選（kb-1005031）
 	leadingPlusOptional: false,
+	// 關係式左右可反寫（kb-1007518）：預設關閉，由設定表各科勾選。a>3＝3<a、-3≦x≦2＝2≧x≧-3、4x+3y=12＝12=4x+3y；
+	// 題目沒有要求順序時才生效（見 libs/questionText）
+	relationOrder: false,
 	// 代號括號可有可無（(A)(B)＝AB，kb-1007879）：預設關閉，由設定表各科勾選
 	codeBracketOptional: false,
 	// kb-1005031：預設關閉，由設定表各科勾選。分隔號互通：、 , ， 視為同一種分隔號（separatorInterchange formatter）；
@@ -573,6 +576,7 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
 //   其他時候「或」是普通字（「或許」不拆）。中間的 ± 不展開（3±√3 ≠ 3+√3、3-√3，kb-1008093）
 // - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序；題目（options.stem／preamble）有「因式分解」才排序
 //   （kb-1008098，見 libs/questionText）
+// - 關係式左右可反寫（relationOrder）：整串關係式取固定方向；有題目文字、題目沒有要求順序才反寫（kb-1007518）
 // 各科由開關決定，不再只限國文、數學。
 /**
  * @param {string} answer - 原始答案（還沒跑 formatter）
@@ -609,11 +613,42 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 	const normalized = values.map(value => __normalizeValue(value, switches))
 	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus, plusMinus }
 }
-// 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序
+// 關係式左右可反寫（relationOrder，kb-1007518）：括號外的 < > ≦ ≧ ≤ ≥ = ≠ 把答案切成好幾段，整串反過來寫、
+// 大於小於跟著翻（a>c>b＝b<c<a、x=5＝5=x），兩種寫法取字串較小的一種當標準寫法。只換整串的方向，不換中間各段的
+// 順序（a=b=c 不等於 b=a=c）。有箭頭（反應式、步驟）或逗號、分號、「或」（多個關係式）時不動；有一段是空的
+// （「>3」）也不動
+const __RELATION_FLIP = { '<': '>', '>': '<', '≦': '≧', '≧': '≦', '≤': '≥', '≥': '≤', '=': '=', '≠': '≠' }
+const __RELATION_SKIP = /[→⟶←⟵↔⟷⇌⇄⇀⇋⇒⟹,，;；或]/
+const __relationCanonical = function (value) {
+	if (__RELATION_SKIP.test(value)) return value
+	const operands = []
+	const relations = []
+	let depth = 0
+	let current = ''
+	for (const char of value) {
+		if ('([{（［｛'.includes(char)) depth++
+		if (')]}）］｝'.includes(char)) depth = Math.max(0, depth - 1)
+		if (depth === 0 && char in __RELATION_FLIP) {
+			operands.push(current)
+			relations.push(char)
+			current = ''
+		} else {
+			current += char
+		}
+	}
+	operands.push(current)
+	if (relations.length === 0 || operands.some(operand => operand === '')) return value
+	let reversed = operands[operands.length - 1]
+	for (let i = relations.length - 1; i >= 0; i--) reversed += __RELATION_FLIP[relations[i]] + operands[i]
+	return reversed < value ? reversed : value
+}
+// 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序，
+// 關係式左右可反寫時取固定方向
 const __normalizeValue = function (value, switches) {
 	if (switches.leadingPlusOptional === true && value.startsWith('+')) value = value.slice(1)
 	const factors = switches.mathFactorOrder === true ? __parenthesizedFactors(value) : null
-	return factors ? factors.sort().join('') : value
+	if (factors) value = factors.sort().join('')
+	return switches.relationOrder === true ? __relationCanonical(value) : value
 }
 // format() 用：有多段、± 展開或因式排序時，回傳標準化後以「、」接成的字串（不分順序時先排序）；
 // 沒有需要改寫的結構時回傳 null，format() 沿用一般 formatter 的結果（整段的對答表改寫得以保留）
@@ -702,9 +737,11 @@ formatters.resolve = (answerFormatter, options) => __profile(answerFormatter, op
 formatters.subjectOf = (answerFormatter, options) => __knownSubject(answerFormatter, options)
 // 該科實際的開關（含 fullwidthFormatter、removeSpaceFormatter 的細項），傳給 formatter 第 5 個參數
 // 一組一組括號順序可互換（mathFactorOrder）要設定表有勾，且題目有「因式分解」才生效（kb-1008098）
+// 關係式左右可反寫（relationOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效（kb-1007518）
 formatters.switches = (answerFormatter, options) => {
 	const profile = __profile(answerFormatter, options)
-	return questionText.factorOrderOf(options) ? profile.switches : profile.switchesWithoutFactorOrder
+	const switches = questionText.factorOrderOf(options) ? profile.switches : profile.switchesWithoutFactorOrder
+	return switches.relationOrder === true && !questionText.relationOrderOf(options) ? { ...switches, relationOrder: false } : switches
 }
 formatters.formatStructure = (answer, formatted, runFormatters, options, switches) => __formatStructure(answer, formatted, runFormatters, options, switches)
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）

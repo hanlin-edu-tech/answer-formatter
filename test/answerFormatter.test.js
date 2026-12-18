@@ -1878,6 +1878,59 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.equals('(甲)(丙)', '(丙)、(甲)', science)).toBe(true)
   })
 
+  it('關係式左右可反寫：整串反過來寫、大於小於跟著翻（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ relationOrder: true })
+    const question = { ...subject, stem: '<p>求 x 的範圍</p>' }
+    for (const [standard, student, expected] of [
+      ['a＞c＞b', 'b<c<a', true],
+      ['－3≦x≦2', '2≧x≧-3', true],
+      ['k<-8', '-8>k', true],
+      ['4x＋3y＝12', '12=4x+3y', true],
+      ['x=5', '5=x', true],
+      ['x≠3', '3≠x', true],
+      ['C＞A＝B＞D', 'D<B=A<C', true],
+      ['丁＞丙＞乙＞甲＞戊', '戊<甲<乙<丙<丁', true],
+      ['f(x)=x+1', 'x+1=f(x)', true],
+      // 反寫時大於小於沒跟著翻、或中間的順序換了，都不算
+      ['a＞c＞b', 'b>c>a', false],
+      ['a＞c＞b', 'c<b<a', false],
+      ['a=b=c', 'b=a=c', false],
+      ['x+y=18', 'y+x=18', false],
+      // 括號裡的不等號不切；箭頭、逗號、「或」不反寫
+      ['(a<b)=c', 'c=(a<b)', true],
+      ['b→c→d→a', 'a→d→c→b', false],
+      ['x>1,y<2', 'y<2,x>1', false],
+      ['x>1,y<2', '1<x,2>y', false],
+      // 有一段是空的不反寫
+      ['>3', '3<', false]
+    ]) {
+      expect([standard, student, answerFormatter.equals(standard, student, question)]).toEqual([standard, student, expected])
+    }
+    // 頓號分開的多個答案各段分別反寫
+    expect(answerFormatter.equals('x>1、y<2', '1<x、2>y', question)).toBe(true)
+    // format() 兩種寫法得到同一個結果
+    expect(answerFormatter.format('b<c<a', question)).toBe(answerFormatter.format('a＞c＞b', question))
+    expect(answerFormatter.explain('b<c<a', question).normalized).toBe(answerFormatter.format('a＞c＞b', question))
+  })
+
+  it('關係式左右可反寫只在有題目文字、題目沒有要求順序時生效（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ relationOrder: true })
+    const reversed = options => answerFormatter.equals('a＞c＞b', 'b<c<a', { ...subject, ...options })
+    expect(reversed({ stem: '<p>比較 a、b、c 的大小關係</p>' })).toBe(true)
+    expect(reversed({ stem: null, preamble: '<p>回答下列問題</p>' })).toBe(true)
+    for (const stem of ['請由大到小排列', '請由小到大排列', '請由大至小排列', '熔點由高而低排列', '依升冪排列', '降冪表示',
+      '大小依序為', '大小順序為', '由<span>大到</span>小']) {
+      expect([stem, reversed({ stem: `<p>${stem}</p>` })]).toEqual([stem, false])
+    }
+    expect(reversed({ stem: '<p>比較大小</p>', preamble: '<p>請由大到小排列</p>' })).toBe(false)
+    // 沒帶題目文字時無從判斷，不反寫；呼叫端不能直接指定結果
+    expect(reversed({})).toBe(false)
+    expect(reversed({ relationOrder: true })).toBe(false)
+    // 設定表沒勾時帶了題目文字也不反寫
+    answerFormatter.matchTable = tableWith({})
+    expect(reversed({ stem: '<p>比較大小</p>' })).toBe(false)
+  })
+
   it('各開關沒勾就不放寬', () => {
     answerFormatter.matchTable = tableWith({ answerOrder: true, separatorOptional: true })
     expect(answerFormatter.equals('甲、丙、己', '甲,丙,己', subject)).toBe(false)
