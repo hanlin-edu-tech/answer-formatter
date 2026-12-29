@@ -1,5 +1,6 @@
 const latex = require('./latex.js')
 const chineseNumeral = require('./chineseNumeral.js')
+const dimensionLimit = require('./dimensionLimit')
 const subjects = require('./subjects.js')
 const questionText = require('./questionText.js')
 
@@ -279,12 +280,18 @@ const __DEFAULT_SWITCHES = {
 	// 關係式左右可反寫（kb-1007518）：預設關閉，由設定表各科勾選。a>3＝3<a、-3≦x≦2＝2≧x≧-3、4x+3y=12＝12=4x+3y；
 	// 題目沒有要求順序時才生效（見 libs/questionText）
 	relationOrder: false,
+	// 加減、乘積換序（kb-1007518）：預設關閉，由設定表各科勾選。x+3＝3+x、(x+5)(x-6)＝(x-6)(x+5)、-mgR＝-mRg；
+	// 只在 equals() 判定，format() 不變（見 libs/termOrder）。題目沒有要求順序時才生效（見 libs/questionText）
+	termOrder: false,
 	// 代號括號可有可無（(A)(B)＝AB，kb-1007879）：預設關閉，由設定表各科勾選
 	codeBracketOptional: false,
 	// kb-1005031：預設關閉，由設定表各科勾選。分隔號互通：、 , ， 視為同一種分隔號（separatorInterchange formatter）；
 	// 寫不寫分隔號都算對：一邊有分隔號、另一邊沒有時，接起來相同就相等（只有 equals() 會套用）
 	separatorInterchange: false,
-	separatorOptional: false
+	separatorOptional: false,
+	// 「或」當分隔號（kb-1009320）：預設關閉，由設定表各科勾選（只勾數學）。比對對象括號外有「或」時，
+	// 「或」「、」「,」「，」都當分隔號、各段不分順序（5或-6＝-6,5），見 __parseStructure
+	orSeparator: false
 }
 // 只採用認得的 formatter 名稱且值為布林；其餘忽略，表上打錯字不會讓 SDK 出錯
 const __pickSwitches = function (switches) {
@@ -363,7 +370,10 @@ const __profile = function (answerFormatter, options) {
  * @param {{ subject?: string }} [options]
  */
 const synonymsFormatter = function (answer, answerFormatter, trace, options) {
-	const { variantMatch, fullMatch, partialMatch } = __profile(answerFormatter, options).rules
+	const rules = __profile(answerFormatter, options).rules
+	const { variantMatch, partialMatch } = rules
+	// 知識向度限定的題目不套用完整答案對答（縮寫展開、同義詞，kb-1009347，見 libs/dimensionLimit）
+	const fullMatch = dimensionLimit.limitOf(options) ? [] : rules.fullMatch
 
 	answer = __applyPartialRules(answer, variantMatch, trace?.variantMatch)
 
@@ -467,9 +477,10 @@ const numberFormatter = function (answer) {
 // libs/chineseNumeral.js），兩邊都轉成阿拉伯數字，學生寫哪一種都對得上。含其他字就不轉（「3心2意」「三十：七」）；
 // 多個答案依分隔號拆段後各段分別轉（見 __parseStructure）。
 // 不套用到對答表上的字串（見 __profile）：表上單獨的「二」「三」轉成數字後，「二 → 2」這類列會跟著失效。
-// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）
+// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）；
+// 知識向度限定的題目也不轉（kb-1009347，見 libs/dimensionLimit）
 const chineseNumeralFormatter = function (answer, answerFormatter, _, options) {
-	if (questionText.readingOf(options)) return answer
+	if (questionText.readingOf(options) || dimensionLimit.limitOf(options)) return answer
 	return chineseNumeral.toArabic(answer) ?? answer
 }
 
@@ -568,6 +579,13 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
 		.some(piece => runFormatters(piece).startsWith('±'))
 }
 
+// 比對對象括號外有沒有「或」（kb-1009320）：方程式格的 \text{或} 也算；括號裡的「或」不算
+const __hasOrSeparator = function (answer) {
+	const text = __unwrapTextSeparators(`${answer ?? ''}`)
+	if (!text.includes('或')) return false
+	return __splitOutsideBrackets(text, char => char === '或').length > 1
+}
+
 // 答案結構（kb-1005031）：答案依括號外的「、」拆成多段（分隔號互通開著時「,」「，」已由 separatorInterchange
 // 換成「、」），各段分別跑一般 formatter，再依開關標準化：
 // - 多個答案順序可互換（answerOrder）：各段不分順序
@@ -577,22 +595,26 @@ const __hasLeadingPlusMinus = function (answer, runFormatters) {
 // - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序；題目（options.stem／preamble）有「因式分解」才排序
 //   （kb-1008098，見 libs/questionText）
 // - 關係式左右可反寫（relationOrder）：整串關係式取固定方向；有題目文字、題目沒有要求順序才反寫（kb-1007518）
+// - 「或」當分隔號（orSeparator）：比對對象括號外有「或」時，「或」「,」「，」也當分隔號，不看分隔號互通，
+//   各段不分順序，不看 answerOrder（5或-6＝-6,5＝5、-6，kb-1009320）。只在有「或」時生效，其他答案照原本的開關
 // 各科由開關決定，不再只限國文、數學。
 /**
  * @param {string} answer - 原始答案（還沒跑 formatter）
  * @param {(text: string) => string} runFormatters - 以同樣設定跑一般 formatter（含 separatorInterchange、對答表）
  * @param {object} switches - 該科實際的開關
- * @param {{ plusMinus?: boolean, keepEdgeSeparators?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號；
+ * @param {{ plusMinus?: boolean, orSeparator?: boolean, keepEdgeSeparators?: boolean }} [options] - plusMinus：比對對象有開頭是 ± 的答案，「,」「，」「或」也當分隔號；
+ *   orSeparator：比對對象括號外有「或」且勾了「或」當分隔號，「,」「，」「或」也當分隔號，各段不分順序；
  *   keepEdgeSeparators：頭尾多打的分隔號照樣算一段（標準答案本身是標點符號時，見 answerFormatter.__structuralEquals）
- * @returns {{ pieces: string[], values: string[], unordered: boolean, plusMinus: boolean }|null}
+ * @returns {{ pieces: string[], values: string[], unordered: boolean, plusMinus: boolean, orSeparator: boolean }|null}
  *   pieces：拆開後各段跑過一般 formatter 的結果；values：再經 ± 展開、去開頭 +、因式排序的結果。
  *   拆不開（分隔號前後是空的）時回傳 null
  */
-const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false, keepEdgeSeparators = false } = {}) {
+const __parseStructure = function (answer, runFormatters, switches = {}, { plusMinus: plusMinusSeparators = false, orSeparator = false, keepEdgeSeparators = false } = {}) {
 	const raw = __unwrapTextSeparators(`${answer ?? ''}`)
 	const text = switches.separatorInterchange === true ? separatorInterchange(raw) : raw
+	const extraSeparators = plusMinusSeparators || orSeparator
 	const isSeparator = (char, i) => char === '、' ||
-		(plusMinusSeparators && (char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i))))
+		(extraSeparators && (char === '或' || ((char === ',' || char === '，') && !__isThousandsComma(text, i))))
 	let rawPieces = __splitOutsideBrackets(text, isSeparator)
 	// 寫不寫分隔號都算對時，頭尾多打的分隔號不算一段（「甲、」＝「甲」）
 	if (switches.separatorOptional === true && !keepEdgeSeparators && rawPieces.some(piece => piece.trim() !== '')) {
@@ -611,14 +633,28 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 		values.push(...expanded)
 	}
 	const normalized = values.map(value => __normalizeValue(value, switches))
-	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus, plusMinus }
+	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus || orSeparator, plusMinus, orSeparator }
 }
 // 關係式左右可反寫（relationOrder，kb-1007518）：括號外的 < > ≦ ≧ ≤ ≥ = ≠ 把答案切成好幾段，整串反過來寫、
-// 大於小於跟著翻（a>c>b＝b<c<a、x=5＝5=x），兩種寫法取字串較小的一種當標準寫法。只換整串的方向，不換中間各段的
-// 順序（a=b=c 不等於 b=a=c）。有箭頭（反應式、步驟）或逗號、分號、「或」（多個關係式）時不動；有一段是空的
+// 大於小於跟著翻（a>c>b＝b<c<a、x=5＝5=x），兩種寫法取字串較小的一種當標準寫法。用 = 連起來的幾段本來就一樣大，
+// 順序不拘（甲=乙=丙＝丙=甲=乙、丙>乙=丁>甲＝丙>丁=乙>甲）；其他中間各段不換順序。有箭頭（反應式、步驟）或逗號、分號、「或」（多個關係式）時不動；有一段是空的
 // （「>3」）也不動
 const __RELATION_FLIP = { '<': '>', '>': '<', '≦': '≧', '≧': '≦', '≤': '≥', '≥': '≤', '=': '=', '≠': '≠' }
 const __RELATION_SKIP = /[→⟶←⟵↔⟷⇌⇄⇀⇋⇒⟹,，;；或]/
+// 接回一串關係式，用 = 連起來的各段先排序
+const __joinRelation = function (operands, relations) {
+	const groups = [[operands[0]]]
+	const separators = []
+	relations.forEach((char, i) => {
+		if (char === '=') {
+			groups[groups.length - 1].push(operands[i + 1])
+		} else {
+			separators.push(char)
+			groups.push([operands[i + 1]])
+		}
+	})
+	return groups.map((group, i) => (i ? separators[i - 1] : '') + group.sort().join('=')).join('')
+}
 const __relationCanonical = function (value) {
 	if (__RELATION_SKIP.test(value)) return value
 	const operands = []
@@ -638,9 +674,9 @@ const __relationCanonical = function (value) {
 	}
 	operands.push(current)
 	if (relations.length === 0 || operands.some(operand => operand === '')) return value
-	let reversed = operands[operands.length - 1]
-	for (let i = relations.length - 1; i >= 0; i--) reversed += __RELATION_FLIP[relations[i]] + operands[i]
-	return reversed < value ? reversed : value
+	const forward = __joinRelation(operands, relations)
+	const reversed = __joinRelation([...operands].reverse(), relations.map(char => __RELATION_FLIP[char]).reverse())
+	return reversed < forward ? reversed : forward
 }
 // 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序，
 // 關係式左右可反寫時取固定方向
@@ -655,12 +691,14 @@ const __normalizeValue = function (value, switches) {
 const __formatStructure = function (answer, formatted, runFormatters, options, switches) {
 	// 有開頭是 ± 的答案時「,」「，」「或」也當分隔號，和 equals() 一致（±2i或±2 → 四個答案）
 	const plusMinusSeparators = switches.mathPlusMinus === true && __hasLeadingPlusMinus(answer, runFormatters)
-	const parsed = __parseStructure(answer, runFormatters, switches, { plusMinus: plusMinusSeparators })
+	// 有「或」時同理（kb-1009320）：-6或5 → -6、5
+	const orSeparator = switches.orSeparator === true && __hasOrSeparator(answer)
+	const parsed = __parseStructure(answer, runFormatters, switches, { plusMinus: plusMinusSeparators, orSeparator })
 	if (!parsed) return null
 	const { pieces, values, unordered, plusMinus } = parsed
 	// 照順序比、沒有 ± 且各段沒被改寫時不算結構：沿用整段結果，部分答案對答「（刪除）← 、」這類列照常生效。
 	// 整段結果也照單一答案標準化：「(甲)、(丙)」被對答表刪掉頓號後，要和「(甲)(丙)」一樣排因式
-	if (!plusMinus && (!unordered || pieces.length === 1) && values.join('、') === pieces.join('、')) {
+	if (!plusMinus && !orSeparator && (!unordered || pieces.length === 1) && values.join('、') === pieces.join('、')) {
 		const whole = __normalizeValue(formatted, switches)
 		return whole === formatted ? null : whole
 	}
@@ -737,16 +775,20 @@ formatters.resolve = (answerFormatter, options) => __profile(answerFormatter, op
 formatters.subjectOf = (answerFormatter, options) => __knownSubject(answerFormatter, options)
 // 該科實際的開關（含 fullwidthFormatter、removeSpaceFormatter 的細項），傳給 formatter 第 5 個參數
 // 一組一組括號順序可互換（mathFactorOrder）要設定表有勾，且題目有「因式分解」才生效（kb-1008098）
-// 關係式左右可反寫（relationOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效（kb-1007518）
+// 關係式左右可反寫（relationOrder）、加減乘積換序（termOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效；
+// 知識向度限定的題目只收標準答案，不套用加減乘積換序（kb-1007518）
 formatters.switches = (answerFormatter, options) => {
 	const profile = __profile(answerFormatter, options)
 	const switches = questionText.factorOrderOf(options) ? profile.switches : profile.switchesWithoutFactorOrder
-	return switches.relationOrder === true && !questionText.relationOrderOf(options) ? { ...switches, relationOrder: false } : switches
+	const relationOrder = switches.relationOrder === true && questionText.relationOrderOf(options)
+	const termOrder = switches.termOrder === true && questionText.termOrderOf(options) && !dimensionLimit.limitOf(options)
+	return relationOrder === switches.relationOrder && termOrder === switches.termOrder ? switches : { ...switches, relationOrder, termOrder }
 }
 formatters.formatStructure = (answer, formatted, runFormatters, options, switches) => __formatStructure(answer, formatted, runFormatters, options, switches)
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）
 formatters.parseStructure = (answer, runFormatters, switches, options) => __parseStructure(answer, runFormatters, switches, options)
 formatters.hasLeadingPlusMinus = (answer, runFormatters) => __hasLeadingPlusMinus(answer, runFormatters)
+formatters.hasOrSeparator = answer => __hasOrSeparator(answer)
 // 可由表開關的 formatter 名稱；後端「科目設定」分頁的表頭對照以此為準（見測試）
 formatters.switchable = Object.keys(__DEFAULT_SWITCHES)
 

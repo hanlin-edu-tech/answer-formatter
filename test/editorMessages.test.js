@@ -48,11 +48,18 @@ const partialSheet = () => [
 const sheets = () => ({ settingsSheet: settingsSheet(), partialSheet: partialSheet(), fullSheet: fullSheet() })
 
 // 照 job 的流程產生表並檢查，回傳給編輯看的訊息（沒有問題時回傳成功訊息）
-const run = async (edit = () => {}) => {
+// previousTable 為線上那份表（沒帶時當成抓不到，放置建議全部列出）
+const run = async (edit = () => {}, previousTable = null) => {
   const input = sheets()
   edit(input)
-  const { problems, advice } = await buildMatchTable(input, async () => answerFormatter, TIME)
-  return problems.length ? failureMessage(new SheetProblemsError(problems), sheetNames).message : successMessage(TIME, 'TEST', advice, sheetNames)
+  const { problems, newAdvice } = await buildMatchTable(input, async () => answerFormatter, TIME, previousTable)
+  return problems.length ? failureMessage(new SheetProblemsError(problems), sheetNames).message : successMessage(TIME, 'TEST', newAdvice, sheetNames)
+}
+// 照 edit 改過的表產生的 matchTable，當成上一次上傳到線上的表
+const published = async (edit = () => {}) => {
+  const input = sheets()
+  edit(input)
+  return (await buildMatchTable(input, async () => answerFormatter, TIME)).matchTable
 }
 
 describe('按「建議答案更新」後給編輯看的訊息（kb-1005461 驗收）', () => {
@@ -234,6 +241,49 @@ describe('按「建議答案更新」後給編輯看的訊息（kb-1005461 驗�
       '下面 1 個地方放在別張表會判得更準，請確認：',
       '1. 「完整答案對答_1027」第 4 列「惰性氣體」：「鈍氣」經過通用寫法互換已經等於「惰性氣體」，可以刪掉這一列。'
     ].join('\n'))
+  })
+
+  describe('放置建議只跳這次新冒出來的（kb-1008625 驗收）', () => {
+    const taiwan = s => {
+      s.partialSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '臺灣', '台灣'])
+      s.fullSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '總督府', '臺灣總督府'])
+    }
+    const advised = '1. 「部分答案對答_1027」第 3 列「臺灣 ← 台灣」：這些寫法也出現在完整答案對答的詞裡，學生寫「台灣總督府」會判錯。如果這兩種寫法在任何詞裡都能互換，請搬到「通用寫法互換」。'
+    const withAdvice = ['更新完成（2026-11-02 10:30），測試機已套用。', '下面 1 個地方放在別張表會判得更準，請確認：', advised].join('\n')
+
+    it('1. 什麼都不改直接按更新：之前提醒過的不再跳，只顯示更新完成', async () => {
+      expect(await run(taiwan, await published(taiwan))).toBe(successMessage(TIME, 'TEST'))
+    })
+
+    it('2. 新增一列會被建議搬表的對答：當次跳出，下次按更新就不再出現', async () => {
+      const before = await published()
+      expect(await run(taiwan, before)).toBe(withAdvice)
+      expect(await run(taiwan, await published(taiwan))).toBe(successMessage(TIME, 'TEST'))
+    })
+
+    it('新增別的列讓舊列冒出新建議：算新的，照樣跳出', async () => {
+      const onlyPartial = s => s.partialSheet.push(['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '臺灣', '台灣'])
+      expect(await run(taiwan, await published(onlyPartial))).toBe(withAdvice)
+    })
+
+    it('在前面插入一列、提醒的列號跟著變：不算新的，不再跳', async () => {
+      const inserted = s => {
+        s.partialSheet.splice(1, 0, ['', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', 'TRUE', '甲', '乙'])
+        taiwan(s)
+      }
+      expect(await run(inserted, await published(taiwan))).toBe(successMessage(TIME, 'TEST'))
+    })
+
+    it('抓不到線上的表：照舊全部列出', async () => {
+      expect(await run(taiwan, null)).toBe(withAdvice)
+    })
+
+    it('3. 正式機指令：訊息規則相同', async () => {
+      const input = sheets()
+      taiwan(input)
+      const { newAdvice } = await buildMatchTable(input, async () => answerFormatter, TIME, await published(taiwan))
+      expect(successMessage(TIME, 'PROD', newAdvice, sheetNames)).toBe('更新完成（2026-11-02 10:30），正式機已套用。')
+    })
   })
 
   it('15. 連不上、讀不到試算表：請編輯稍後再試', async () => {

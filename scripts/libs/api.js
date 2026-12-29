@@ -14,6 +14,7 @@ const {
   FORMAT_RULE_SHEET_GID_PARTIAL_MATCH,
   FORMAT_RULE_SHEET_GID_FULL_MATCH,
   FORMAT_RULE_SHEET_GID_VARIANT_MATCH,
+  FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT,
   GEMINI_API_URL,
   GEMINI_API_KEY,
   CLOUD_FRONT_DISTRIBUTION_ID
@@ -62,6 +63,15 @@ const apis = {
       return null
     }
     const url = `https://www.ehanlin.com.tw/msGoogleDoc/Spreadsheet!download?key=${FORMAT_RULE_SHEET_KEY}&gid=${FORMAT_RULE_SHEET_GID_VARIANT_MATCH}`
+    return await fetchSheetWithRetry(axios.get, url)
+  },
+  // 沒設定 gid 時回傳 null（沒有知識向度限定分頁，matchTable 不帶 dimensionLimits，kb-1009347）
+  async getDimensionLimitSheet() {
+    if (!FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT) {
+      logger.info('No dimensionLimit sheet gid configured, skipping.')
+      return null
+    }
+    const url = `https://www.ehanlin.com.tw/msGoogleDoc/Spreadsheet!download?key=${FORMAT_RULE_SHEET_KEY}&gid=${FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT}`
     return await fetchSheetWithRetry(axios.get, url)
   },
   // 範例檢查用：載入 S3 上目前發布的 SDK（使用端實際載入的版本）。UMD 在沒有 window 時只掛到 module.exports，

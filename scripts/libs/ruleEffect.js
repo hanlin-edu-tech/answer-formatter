@@ -27,7 +27,9 @@ const STRUCTURE_LABELS = {
   mathPlusMinus: '± 可視同正負兩個答案',
   mathFactorOrder: '一組一組括號順序可互換',
   leadingPlusOptional: '開頭的 + 可省略',
-  relationOrder: '關係式左右可反寫'
+  relationOrder: '關係式左右可反寫',
+  termOrder: '加減、相乘的順序可互換',
+  orSeparator: '「或」當分隔號'
 }
 
 // 改變這個答案的答案結構規則：逐條關掉，結果跟著變的就是它

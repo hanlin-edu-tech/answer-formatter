@@ -215,6 +215,42 @@ describe('answerFormatter', () => {
       expect(answerFormatter.format(input)).toBe(expected)
     })
 
+    // kb-1008398：下標寫不寫大括號，化學式結晶水的點判出來要一樣；小數、上標維持加括號
+    it.each([
+      ['MgC_{2}O_{4}.2H_{2}O', 'MgC_2O_4.2H_2O'],
+      ['KFe(SO_{4})_{2}.12H_{2}O', 'KFe(SO_4)_2.12H_2O'],
+      ['x^{2}.5', 'x^(2).5'],
+      ['x_{1}.5', 'x_(1).5']
+    ])('下標後的點：%s 線性化成 %s', (input, expected) => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [] }
+      expect(answerFormatter.format(input)).toBe(expected)
+      answerFormatter.matchTable = matchTable
+    })
+
+    // 點的寫法只在數學、自然開（kb-1005466），這裡照正式設定打開
+    it.each([
+      ['MgC_2O_4\\cdot2H_2O', 'MgC_{2}O_{4}.2H_{2}O'],
+      ['MgC_2O_4\\cdot2H_2O', 'MgC_2O_{4}.2H_2O'],
+      ['KFe\\left(SO_4\\right)_2\\cdot12H_2O', 'KFe(SO_{4})_{2}.12H_{2}O'],
+      ['CuSO_4\\cdot5H_2O', 'CuSO_{4}.5H_{2}O'],
+      ['MgC_2O_4\\cdot2H_2O', 'MgC_2O_4.2H_2O']
+    ])('化學式結晶水的點：%s = %s', (answer, student) => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [], formatters: { dotFormatter: true } }
+      expect(answerFormatter.equals(answer, student)).toBe(true)
+      answerFormatter.matchTable = matchTable
+    })
+
+    it.each([
+      ['x^{2}3', 'x^{23}'],
+      ['x^{2.5}', 'x^{2}.5'],
+      ['3.14', '3·14'],
+      ['x^{2.5}H', 'x^{2}.5H']
+    ])('仍要分開：%s ≠ %s', (answer, student) => {
+      answerFormatter.matchTable = { fullMatch: [], partialMatch: [], formatters: { dotFormatter: true } }
+      expect(answerFormatter.equals(answer, student)).toBe(false)
+      answerFormatter.matchTable = matchTable
+    })
+
     it.each([
       ['2\\sqrt{ }7', '2\\sqrt{7}'],
       ['\\sqrt[3]{}18', '\\sqrt[3]{18}'],
@@ -757,6 +793,68 @@ describe('answerFormatter', () => {
       answerFormatter.matchTable = { fullMatch: [], partialMatch: [], subjects: { 數學: { formatters: { chineseNumeralFormatter: true } } } }
       expect(answerFormatter.equals('24', '二十四', { subject: '數學' })).toBe(true)
       expect(answerFormatter.equals('24', '二十四', { subject: '國文' })).toBe(false)
+    })
+  })
+
+  describe('知識向度限定（kb-1009347）', () => {
+    const table = {
+      fullMatch: [{ primeText: 'is not', matchText: ['isn’t', "isn't"] }, { primeText: '大韓民國', matchText: ['韓國'] }],
+      partialMatch: [{ primeText: "'", matchText: ['’'] }, { primeText: 'km', matchText: ['公里'] }],
+      ruleSubjects: ['EN', 'MA'],
+      subjects: { 數學: { formatters: { chineseNumeralFormatter: true } }, 英文: { formatters: {} } },
+      dimensionLimits: [{ subject: 'J-EN', dimension: 'E-1-14-1' }, { subject: 'E-MA', dimension: 'M-07-06' }, { subject: 'E-MA', dimension: 'M-07-01-02-01' }]
+    }
+    beforeEach(() => { answerFormatter.matchTable = table })
+    afterAll(() => { answerFormatter.matchTable = matchTable })
+
+    it('命中時不套用完整答案對答：附加問句的縮寫不能展開', () => {
+      const tag = { subject: ['J-EN'], dimension: 'E-1-14-1' }
+      expect(answerFormatter.equals('isn’t', 'is not', tag)).toBe(false)
+      expect(answerFormatter.equals('is not', 'isn’t', tag)).toBe(false)
+      // 撇號寫法不同仍靠部分答案對答互通
+      expect(answerFormatter.equals('isn’t', "isn't", tag)).toBe(true)
+      // 沒命中時照舊展開
+      expect(answerFormatter.equals('isn’t', 'is not', { subject: ['J-EN'], dimension: 'E-1-13-1' })).toBe(true)
+      expect(answerFormatter.equals('isn’t', 'is not', { subject: ['J-EN'] })).toBe(true)
+    })
+
+    it('命中時數字和國字不互通，部分答案對答照常', () => {
+      const tag = { subject: 'E-MA', dimension: 'M-07-01-02-01' }
+      expect(answerFormatter.equals('2030000', '203萬', tag)).toBe(false)
+      expect(answerFormatter.equals('二萬', '20000', tag)).toBe(false)
+      expect(answerFormatter.equals('2030000', '2030000', tag)).toBe(true)
+      expect(answerFormatter.equals('7.8km', '7.8公里', tag)).toBe(true)
+      expect(answerFormatter.equals('2030000', '203萬', { subject: 'E-MA', dimension: 'M-07-01-03-01' })).toBe(true)
+    })
+
+    it('表上寫哪一層就包含底下各層', () => {
+      for (const dimension of ['M-07-06', 'M-07-06-01-03']) {
+        expect([dimension, answerFormatter.equals('2', '二', { subject: 'E-MA', dimension })]).toEqual([dimension, false])
+      }
+      for (const dimension of ['M-07-061', 'M-07-0', 'M-07']) {
+        expect([dimension, answerFormatter.equals('2', '二', { subject: 'E-MA', dimension })]).toEqual([dimension, true])
+      }
+    })
+
+    it('科目要用總庫代碼對上；題目有多個科目或多個知識向度時任一對上就算', () => {
+      expect(answerFormatter.equals('2', '二', { subject: 'J-MA', dimension: 'M-07-06' })).toBe(true)
+      expect(answerFormatter.equals('2', '二', { subject: '數學', dimension: 'M-07-06' })).toBe(true)
+      expect(answerFormatter.equals('2', '二', { subject: ['E-NA', 'E-MA'], dimension: 'M-07-06' })).toBe(false)
+      expect(answerFormatter.equals('2', '二', { subject: 'E-MA', dimension: 'M-01-01;M-07-06-01-03' })).toBe(false)
+      expect(answerFormatter.equals('2', '二', { subject: 'E-MA', dimension: ['M-01-01', 'M-07-06'] })).toBe(false)
+    })
+
+    it('表上沒有清單（舊的表）或沒帶知識向度時判定不變', () => {
+      answerFormatter.matchTable = { ...table, dimensionLimits: undefined }
+      expect(answerFormatter.equals('isn’t', 'is not', { subject: 'J-EN', dimension: 'E-1-14-1' })).toBe(true)
+      answerFormatter.matchTable = table
+      expect(answerFormatter.equals('2', '二', { subject: 'E-MA' })).toBe(true)
+    })
+
+    it('explain() 回報命中的那一列', () => {
+      expect(answerFormatter.explain('203萬', { subject: 'E-MA', dimension: 'M-07-01-02-01-02' }).dimensionLimit).toEqual({ subject: 'E-MA', dimension: 'M-07-01-02-01' })
+      expect(answerFormatter.explain('203萬', { subject: 'E-MA', dimension: 'M-10-01' }).dimensionLimit).toBe(null)
+      expect(answerFormatter.explain('203萬', { subject: 'E-MA', dimension: 'M-07-01-02-01' }).fullMatch).toBe(null)
     })
   })
 
@@ -1891,10 +1989,16 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
       ['C＞A＝B＞D', 'D<B=A<C', true],
       ['丁＞丙＞乙＞甲＞戊', '戊<甲<乙<丙<丁', true],
       ['f(x)=x+1', 'x+1=f(x)', true],
+      // 用 = 連起來的幾段順序不拘
+      ['甲＝乙＝丙', '丙=甲=乙', true],
+      ['a=b=c', 'b=a=c', true],
+      ['丙＞乙＝丁＞甲', '丙>丁=乙>甲', true],
+      ['丙＞乙＝丁＞甲', '甲<丁=乙<丙', true],
+      ['丙＞乙＝丁＞甲', '乙>丙=丁>甲', false],
+      ['a≠b≠c', 'b≠a≠c', false],
       // 反寫時大於小於沒跟著翻、或中間的順序換了，都不算
       ['a＞c＞b', 'b>c>a', false],
       ['a＞c＞b', 'c<b<a', false],
-      ['a=b=c', 'b=a=c', false],
       ['x+y=18', 'y+x=18', false],
       // 括號裡的不等號不切；箭頭、逗號、「或」不反寫
       ['(a<b)=c', 'c=(a<b)', true],
@@ -1929,6 +2033,91 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     // 設定表沒勾時帶了題目文字也不反寫
     answerFormatter.matchTable = tableWith({})
     expect(reversed({ stem: '<p>比較大小</p>' })).toBe(false)
+  })
+
+  it('加減、相乘的順序可互換：只換順序，不化簡、不改先算的順序（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ termOrder: true })
+    const question = { ...subject, stem: '<p>試求下列各式</p>' }
+    for (const [standard, student, expected] of [
+      ['x＋3', '3+x', true],
+      ['11x-12', '-12+11x', true],
+      ['-a+b', 'b-a', true],
+      ['y＝0.5x＋20', 'y =20+0.5x', true],
+      ['450+25x\\ge1799', '25x+450≧1799', true],
+      ['(x+5)(x-6)=33', '(x-6)(x+5)=33', true],
+      ['-mgR', '-mRg', true],
+      ['5.8mg', '5.8gm', true],
+      ['2^3\\times5', '5×2^3', true],
+      ['\\frac{x+5}{2}', '\\frac{5+x}{2}', true],
+      ['\\sqrt{2aR}', '\\sqrt{2Ra}', true],
+      ['\\frac{9\\pi}{2}', '\\frac{9}{2}\\pi', true],
+      ['12×(21-6)=180', '(21-6)×12=180', true],
+      ['1\\times10^{-3}M\\min^{-1}', '1\\times10^{-3}\\min^{-1}M', true],
+      ['\\sin A\\cos B', '\\cos B\\sin A', true],
+      // 不是換順序：正負號、數字、上下標不同，化簡、展開、移項
+      ['x-2', '2-x', false],
+      ['12', '21', false],
+      ['x^2+2x+3', 'x^3+2x+2', false],
+      ['\\frac{1}{2}', '\\frac{2}{4}', false],
+      ['2x', 'x+x', false],
+      ['y=x-5', 'x-y=5', false],
+      // 左右反寫由 relationOrder 決定，開頭的 + 由 leadingPlusOptional 決定，· 和 × 不互通
+      ['y=x+3', '3+x=y', false],
+      ['2', '+2', false],
+      ['1.5\\times10^6', '1.5\\cdot10^6', false],
+      // 先算的不同、帶分數、數字寫在字母後面
+      ['49×(4×6)=1176', '(49×6)×4=1176', false],
+      ['(723-158)+226=791', '(723+226)-158=791', false],
+      ['4\\frac{1}{5}', '\\frac{1}{5}4', false],
+      ['4x+5', 'x4+5', false],
+      // 字母不是相乘的變數：圖形名稱、基因型、化學式、單位、函數名稱
+      ['AAS', 'ASA', false],
+      ['IBi', 'iIB', false],
+      ['2NaOH', '2HONa', false],
+      ['C12H19Cl3O8', 'C12H19O8Cl3', false],
+      ['3cm', '3mc', false],
+      ['sinAcosB', 'sinBcosA', false],
+      // 座標、箭頭、中文不換
+      ['(6,9)', '(9,6)', false],
+      ['a→b→c', 'b→a→c', false],
+      ['線對稱', '對稱線', false]
+    ]) {
+      expect([standard, student, answerFormatter.equals(standard, student, question)]).toEqual([standard, student, expected])
+    }
+    // 頓號分開的多個答案各段分別比，順序照多個答案順序可互換
+    expect(answerFormatter.equals('x+3、y+2', '3+x、2+y', question)).toBe(true)
+    expect(answerFormatter.equals('x+3、y+2', '2+y、3+x', question)).toBe(false)
+    answerFormatter.matchTable = tableWith({ termOrder: true, answerOrder: true })
+    expect(answerFormatter.equals('x+3、y+2', '2+y、3+x', question)).toBe(true)
+    // 左右反寫也開著時可以同時反寫、換序
+    answerFormatter.matchTable = tableWith({ termOrder: true, relationOrder: true })
+    expect(answerFormatter.equals('y=x+3', '3+x=y', question)).toBe(true)
+    expect(answerFormatter.equals('x+3>5', '5<3+x', question)).toBe(true)
+    expect(answerFormatter.equals('x+3>5', '5>3+x', question)).toBe(false)
+  })
+
+  it('加減、相乘的順序可互換只在有題目文字、題目沒有要求順序、不是知識向度限定時生效（kb-1007518）', () => {
+    const swapped = options => answerFormatter.equals('x^2+3x', '3x+x^2', { ...subject, ...options })
+    answerFormatter.matchTable = tableWith({ termOrder: true })
+    expect(swapped({ stem: '<p>化簡下列各式</p>' })).toBe(true)
+    expect(swapped({ stem: '<p>依降冪排列</p>' })).toBe(false)
+    expect(swapped({ stem: '<p>以科學記號表示</p>' })).toBe(false)
+    expect(swapped({ stem: '<p>寫出 40 的標準分解式</p>' })).toBe(false)
+    expect(swapped({ stem: '<p>化簡</p>', preamble: '<p>請以升冪表示</p>' })).toBe(false)
+    expect(swapped({})).toBe(false)
+    const limited = { stem: '<p>化簡</p>', subject: 'J-PC', dimension: 'M-07-06-01' }
+    expect(swapped(limited)).toBe(true)
+    answerFormatter.matchTable = { ...answerFormatter.matchTable, dimensionLimits: [{ subject: 'J-PC', dimension: 'M-07-06' }] }
+    expect(swapped(limited)).toBe(false)
+    answerFormatter.matchTable = tableWith({})
+    expect(swapped({ stem: '<p>化簡</p>' })).toBe(false)
+  })
+
+  it('加減、相乘的順序可互換：很長的答案直接不比，不會卡住（kb-1007518）', () => {
+    const termOrder = require('../src/libs/termOrder')
+    const started = Date.now()
+    expect(termOrder.equals('x+3', 'π'.repeat(3000000))).toBe(false)
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 
   it('各開關沒勾就不放寬', () => {
@@ -1989,6 +2178,51 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     // 中間有 ± 時「或」是普通字，不拆
     expect(answerFormatter.format('3±√3或4', subject)).toBe('3±√3或4')
     expect(answerFormatter.format('x±3', subject)).toBe('x±3')
+  })
+
+  it('勾了「或」當分隔號：有「或」時或、頓號、逗號都當分隔號且不分順序（kb-1009320）', () => {
+    // 數學科實際的勾選：不勾順序互換、分隔號互通，寫不寫分隔號有勾
+    answerFormatter.matchTable = tableWith({ separatorOptional: true, mathPlusMinus: true, orSeparator: true })
+    const cases = [
+      ['－6 或 5', '5或-6', true],
+      ['－6 或 5', '5,-6', true],
+      ['－6 或 5', '5，-6', true],
+      ['－6 或 5', '5、-6', true],
+      ['－6 或 5', '-6或5', true],
+      ['－6 或 5', '5', false],
+      ['－6 或 5', '5-6', false],
+      ['－6 或 5', '5或-6或7', false],
+      ['5、-6', '-6或5', true],
+      ['x≧2 或 x≦－3', 'x≦-3或x≧2', true],
+      ['（－1，－1，－1）或（3，3，3）', '(3,3,3),(-1,-1,-1)', true],
+      ['（－1，－1，－1）或（3，3，3）', '(-1,-1,-1)', false],
+      ['5\\text{或}-6', '-6,5', true],
+      ['12,345 或 1', '1或12,345', true],
+      // 千分位逗號不拆
+      ['12,345 或 1', '12或345或1', false],
+      // 括號裡的「或」不拆
+      ['(甲或乙)、丙', '丙、(甲或乙)', false],
+      // 沒有「或」時照原本的開關：不分順序、逗號互通都沒勾
+      ['5、-6', '-6、5', false],
+      ['5、-6', '5,-6', false],
+      ['甲丙', '甲、丙', true]
+    ]
+    for (const [standard, student, expected] of cases) {
+      expect([standard, student, answerFormatter.equals(standard, student, subject)]).toEqual([standard, student, expected])
+    }
+    // format() 也把「或」當分隔號並排序，和 equals() 一致
+    expect(answerFormatter.format('5或-6', subject)).toBe('-6、5')
+    expect(answerFormatter.format('－6 或 5', subject)).toBe('-6、5')
+    expect(answerFormatter.format('5,-6', subject)).toBe('5,-6')
+    // 頭尾多打的「或」和頓號一樣不算一段（寫不寫分隔號有勾時，同「甲、」＝「甲」）
+    expect(answerFormatter.equals('或 π', 'π', subject)).toBe(true)
+  })
+
+  it('沒勾「或」當分隔號時「或」是普通字（kb-1009320）', () => {
+    answerFormatter.matchTable = tableWith({ answerOrder: true, separatorInterchange: true, separatorOptional: true })
+    expect(answerFormatter.equals('－6 或 5', '5或-6', subject)).toBe(false)
+    expect(answerFormatter.equals('萬善爺或有應公', '有應公或萬善爺', subject)).toBe(false)
+    expect(answerFormatter.format('5或-6', subject)).toBe('5或-6')
   })
 
   it('方程式格小鍵盤打的 \\text{、} 也是分隔號（kb-1008355）', () => {
