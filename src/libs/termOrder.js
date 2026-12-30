@@ -87,7 +87,8 @@ const __tokensMatch = (standard, answer) => [__formulas, __units, __mixedFractio
 const __sameWriting = (standard, answer) => __compact(standard) === __compact(answer)
 const __reordered = function (standard, answer) {
 	if (__characters(standard) !== __characters(answer)) return false
-	if (!__hasLeadingPlus(standard) && __hasLeadingPlus(answer)) return false
+	// 開頭有沒有寫 + 由 leadingPlusOptional 決定；氧化數 +2 不能寫成 2
+	if (__hasLeadingPlus(standard) !== __hasLeadingPlus(answer)) return false
 	if (__isBlocked(standard) || __isBlocked(answer) || !__tokensMatch(standard, answer)) return false
 	if (__hasDigitAfterLetter(answer) && !__hasDigitAfterLetter(standard)) return false
 	try {
