@@ -5,7 +5,7 @@ const latex = require('./libs/latex')
 const subjects = require('./libs/subjects')
 const questionText = require('./libs/questionText')
 const dimensionLimit = require('./libs/dimensionLimit')
-const termOrder = require('./libs/termOrder')
+const expressionOrder = require('./libs/expressionOrder')
 const trueFalse = require('./libs/trueFalse')
 const defaultTable = require('./data/matchTable.json')
 
@@ -98,10 +98,11 @@ const __sameValues = (x, y, unordered) => {
 	const [a, b] = unordered ? [[...x].sort(), [...y].sort()] : [x, y]
 	return a.every((value, i) => value === b[i])
 }
-// 加減、乘積換序（expressionOrder，見 libs/termOrder，kb-1007518）：各段逐一比，格式化後相同或只差換序就算相同；不分順序時每段找一段沒配過的
-const __sameTerms = function (s, a) {
+// 式子的順序可互換（見 libs/expressionOrder，kb-1007518）：各段逐一比，格式化後相同或只差書寫順序就算相同；不分順序時每段找一段沒配過的
+const __sameExpressions = function (s, a, figures) {
 	if (s.rawPieces.length !== a.rawPieces.length) return false
-	const same = (i, j) => s.values[i] === a.values[j] || termOrder.equals(s.rawPieces[i], a.rawPieces[j])
+	const same = (i, j) => s.values[i] === a.values[j] || expressionOrder.equals(s.rawPieces[i], a.rawPieces[j]) ||
+		expressionOrder.equalsFigureName(s.rawPieces[i], a.rawPieces[j], figures)
 	if (!s.unordered && !a.unordered) return s.rawPieces.every((_, i) => same(i, i))
 	const rest = a.rawPieces.map((_, j) => j)
 	return s.rawPieces.every((_, i) => {
@@ -123,7 +124,8 @@ const __structuralEquals = function (standard, answer, options) {
 	const a = allFormatters.parseStructure(answer, runFormatters, switches, { plusMinus, orSeparator, keepEdgeSeparators })
 	if (!s || !a) return false
 	if (__sameValues(s.values, a.values, s.unordered || a.unordered)) return true
-	if (switches.expressionOrder === true && !s.plusMinus && !a.plusMinus && __sameTerms(s, a)) return true
+	if (switches.expressionOrder === true && !s.plusMinus && !a.plusMinus &&
+		(__sameExpressions(s, a, questionText.figuresOf(options)) || expressionOrder.equalsSplitChain(standard, answer))) return true
 	if (switches.separatorOptional !== true || s.plusMinus || a.plusMinus || orSeparator) return false
 	const standardSplit = s.pieces.length > 1 && a.pieces.length === 1
 	const answerSplit = a.pieces.length > 1 && s.pieces.length === 1

@@ -29,7 +29,6 @@
   "devDependencies": {
     "@babel/core": "^7.28.0",
     "@babel/preset-env": "^7.28.0",
-    "@pie-framework/math-validation": "2.0.6",
     "babel-loader": "^10.0.0",
     "browserify": "17.0.0",
     "jest": "^30.0.5",
@@ -37,28 +36,6 @@
     "terser-webpack-plugin": "^5.3.14",
     "webpack": "^5.101.0",
     "webpack-cli": "^6.0.1"
-  },
-  "jest": {
-    "transform": {
-      "/node_modules/(@pie-framework|@pie-element)/.+\\.js$": [
-        "babel-jest",
-        {
-          "presets": [
-            [
-              "@babel/preset-env",
-              {
-                "targets": {
-                  "node": "current"
-                }
-              }
-            ]
-          ]
-        }
-      ]
-    },
-    "transformIgnorePatterns": [
-      "/node_modules/(?!(@pie-framework|@pie-element)/)"
-    ]
   },
   "engines": {
     "node": ">=22.23.4"

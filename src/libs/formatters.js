@@ -3,6 +3,7 @@ const chineseNumeral = require('./chineseNumeral.js')
 const dimensionLimit = require('./dimensionLimit')
 const subjects = require('./subjects.js')
 const questionText = require('./questionText.js')
+const expressionOrder = require('./expressionOrder.js')
 
 const toStringFormatter = function (answer) {
 	return answer.toString()
@@ -277,8 +278,8 @@ const __DEFAULT_SWITCHES = {
 	// 開頭的 + 可省略（+3＝3）：原本綁在 mathPlusMinus、mathFactorOrder 上，自然科勾因式順序時連帶讓 +2＝2，
 	// 拆成獨立開關由設定表各科勾選（kb-1005031）
 	leadingPlusOptional: false,
-	// 式子的順序可互換（kb-1007518）：預設關閉，由設定表各科勾選。關係式左右反寫（a>3＝3<a、-3≦x≦2＝2≧x≧-3、
-	// 4x+3y=12＝12=4x+3y）與加減、乘積換序（x+3＝3+x、(x+5)(x-6)＝(x-6)(x+5)，見 libs/termOrder）共用一個開關。
+	// 式子的順序可互換（kb-1007518）：預設關閉，由設定表各科勾選。關係式左右反寫（a>3＝3<a、4x+3y=12＝12=4x+3y）、
+	// 加減與乘積換序（x+3＝3+x）、反應式同一邊的物質、集合元素、圖形名稱等共用一個開關，見 libs/expressionOrder。
 	// 只在 equals() 判定，format() 不變；題目沒有要求順序時才生效（見 libs/questionText）
 	expressionOrder: false,
 	// 代號括號可有可無（(A)(B)＝AB，kb-1007879）：預設關閉，由設定表各科勾選
@@ -630,29 +631,17 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 		if (expanded.length > 1) plusMinus = true
 		values.push(...expanded)
 	}
-	const normalized = values.map(value => __normalizeValue(value, switches))
+	// 好幾個式子分行寫時，去掉空白會黏成一串，不能當成一個關係式
+	const relationSwitches = switches.expressionOrder === true && expressionOrder.hasSeveralLines(raw) ? { ...switches, expressionOrder: false } : switches
+	const normalized = values.map(value => __normalizeValue(value, relationSwitches))
 	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus || orSeparator, plusMinus, orSeparator }
 }
 // 關係式左右反寫（expressionOrder，kb-1007518）：括號外的 < > ≦ ≧ ≤ ≥ = ≠ 把答案切成好幾段，整串反過來寫、
 // 大於小於跟著翻（a>c>b＝b<c<a、x=5＝5=x），兩種寫法取字串較小的一種當標準寫法。用 = 連起來的幾段本來就一樣大，
-// 順序不拘（甲=乙=丙＝丙=甲=乙、丙>乙=丁>甲＝丙>丁=乙>甲）；其他中間各段不換順序。有箭頭（反應式、步驟）或逗號、分號、「或」（多個關係式）時不動；有一段是空的
-// （「>3」）也不動
+// 順序不拘（甲=乙=丙＝丙=甲=乙、丙>乙=丁>甲＝丙>丁=乙>甲）；其他中間各段不換順序。有箭頭（反應式、步驟）或逗號、分號、「或」（多個關係式）時
+// 這裡不動，由 libs/expressionOrder 比；有一段是空的（「>3」）也不動
 const __RELATION_FLIP = { '<': '>', '>': '<', '≦': '≧', '≧': '≦', '≤': '≥', '≥': '≤', '=': '=', '≠': '≠' }
 const __RELATION_SKIP = /[→⟶←⟵↔⟷⇌⇄⇀⇋⇒⟹,，;；或]/
-// 接回一串關係式，用 = 連起來的各段先排序
-const __joinRelation = function (operands, relations) {
-	const groups = [[operands[0]]]
-	const separators = []
-	relations.forEach((char, i) => {
-		if (char === '=') {
-			groups[groups.length - 1].push(operands[i + 1])
-		} else {
-			separators.push(char)
-			groups.push([operands[i + 1]])
-		}
-	})
-	return groups.map((group, i) => (i ? separators[i - 1] : '') + group.sort().join('=')).join('')
-}
 const __relationCanonical = function (value) {
 	if (__RELATION_SKIP.test(value)) return value
 	const operands = []
@@ -672,9 +661,7 @@ const __relationCanonical = function (value) {
 	}
 	operands.push(current)
 	if (relations.length === 0 || operands.some(operand => operand === '')) return value
-	const forward = __joinRelation(operands, relations)
-	const reversed = __joinRelation([...operands].reverse(), relations.map(char => __RELATION_FLIP[char]).reverse())
-	return reversed < forward ? reversed : forward
+	return expressionOrder.canonicalRelation(operands, relations, __RELATION_FLIP)
 }
 // 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序，
 // 式子的順序可互換時關係式取固定方向

@@ -15,11 +15,25 @@ const ORDER_KEYWORDS = ['大到小', '小到大', '大至小', '小至大', '大
 const FACTOR_ORDER = Symbol('factorOrder')
 const READING = Symbol('reading')
 const ORDER = Symbol('order')
+const FIGURES = Symbol('figures')
+// 空格前面的字說明這一格是哪一種圖形的名稱：「△【　】」「邊（　）」「面【　】」；「對稱軸是…」也是
+const FIGURE_BLANKS = {
+	segment: /(?:邊|線段|直線)(?:【】|（）|\(\))|對稱軸(?:是|為)/,
+	angle: /(?:∠|角)(?:【】|（）|\(\))/,
+	triangle: /(?:△|三角形)(?:【】|（）|\(\))/,
+	face: /(?:面|四邊形|長方形|正方形)(?:【】|（）|\(\))/
+}
 
 // 先去掉 HTML 標籤、&nbsp; 與空白，「<span>因式</span>分解」也找得到
 const __mentions = (text, keyword) => typeof text === 'string' && text.includes(keyword.slice(-1)) &&
 	text.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/g, '').includes(keyword)
 const __mentionsAny = (options, keywords) => keywords.some(keyword => __mentions(options.stem, keyword) || __mentions(options.preamble, keyword))
+
+const __figures = stem => {
+	if (typeof stem !== 'string') return []
+	const text = stem.replace(/<[^>]*>|&nbsp;|\s/g, '')
+	return Object.keys(FIGURE_BLANKS).filter(figure => FIGURE_BLANKS[figure].test(text))
+}
 
 /**
  * @param {object} [options] - 對答選項（stem、preamble 為題目文字，可為 HTML）
@@ -28,7 +42,7 @@ const __mentionsAny = (options, keywords) => keywords.some(keyword => __mentions
 const withQuestionText = function (options) {
 	if (!options || typeof options !== 'object' || FACTOR_ORDER in options || (options.stem == null && options.preamble == null)) return options
 	return { ...options, [FACTOR_ORDER]: __mentionsAny(options, FACTOR_KEYWORDS), [READING]: __mentionsAny(options, READING_KEYWORDS),
-		[ORDER]: __mentionsAny(options, ORDER_KEYWORDS) }
+		[ORDER]: __mentionsAny(options, ORDER_KEYWORDS), [FIGURES]: __figures(options.stem) }
 }
 
 const factorOrderOf = options => options?.[FACTOR_ORDER] === true
@@ -38,4 +52,7 @@ const readingOf = options => options?.[READING] === true
 // 有題目文字、而且題目沒有要求順序：式子的順序可以換
 const expressionOrderOf = options => options?.[ORDER] === false
 
-module.exports = { withQuestionText, factorOrderOf, readingOf, expressionOrderOf }
+// 題目的空格問的是哪些圖形的名稱
+const figuresOf = options => options?.[FIGURES] || []
+
+module.exports = { withQuestionText, factorOrderOf, readingOf, expressionOrderOf, figuresOf }

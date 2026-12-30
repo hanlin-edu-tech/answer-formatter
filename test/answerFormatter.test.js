@@ -2003,7 +2003,8 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
       ['(a<b)=c', 'c=(a<b)', true],
       ['b→c→d→a', 'a→d→c→b', false],
       ['x>1,y<2', 'y<2,x>1', false],
-      ['x>1,y<2', '1<x,2>y', false],
+      // 逗號分開的各段位置不變、各自反寫
+      ['x>1,y<2', '1<x,2>y', true],
       // 有一段是空的不反寫
       ['>3', '3<', false]
     ]) {
@@ -2095,6 +2096,113 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.equals('x+3>5', '5>3+x', question)).toBe(false)
   })
 
+  it('式子的順序可互換：反應式、集合、離子濃度、圖形符號、負號位置（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
+    const question = { ...subject, stem: '<p>試求下列各式</p>' }
+    for (const [standard, student, expected] of [
+      // 反應式只換箭頭同一邊的物質
+      ['Cl_2+2OH^-\\longrightarrow Cl^-+ClO^-+H_2O', '2OH^-+Cl_2\\longrightarrow Cl^-+H_2O+ClO^-', true],
+      ['H⁺+OH⁻→H₂O', 'OH⁻+H⁺→H₂O', true],
+      ['葡萄糖+氧→二氧化碳+水', '氧+葡萄糖→水+二氧化碳', true],
+      ['2H_2+O_2→2H_2O', '2H_2O→2H_2+O_2', false],
+      ['2H_2+O_2→2H_2O', 'H_2+2O_2→2H_2O', false],
+      ['Na++Cl-→NaCl', 'Cl-+Na+→NaCl', false],
+      // 集合換元素，座標、有刪節號的不換
+      ['{1,3}', '{3,1}', true],
+      ['\\left\\{1,3\\right\\}', '\\left\\{3,1\\right\\}', true],
+      ['{(1,2),(3,4)}', '{(3,4),(1,2)}', true],
+      ['{(1,2),(3,4)}', '{(2,1),(3,4)}', false],
+      ['{1,3,5,…}', '{3,1,5,…}', false],
+      ['{15}', '15', false],
+      ['(6,9)', '(9,6)', false],
+      ['\\left(2，\\frac{3\\pi}{4}\\right)', '\\left(2,\\frac{3}{4}\\pi\\right)', true],
+      // 離子濃度整個當成一個因子
+      ['K_{sp}=[Ca^{2+}][F^-]^2', 'K_{sp}=[F^-]^2[Ca^{2+}]', true],
+      ['K_{sp}=[Ca^{2+}][F^-]^2', 'K_{sp}=[Ca^{2+}]^2[F^-]', false],
+      // 有標符號的線段、角、三角形
+      ['\\overline{GF}', '\\overline{FG}', true],
+      ['∠ABC', '∠CBA', true],
+      ['∠ABC', '∠BAC', false],
+      ['△ABC', '△BCA', true],
+      ['\\overrightarrow{AB}', '\\overrightarrow{BA}', false],
+      // 負號在分母
+      ['-\\frac{\\sqrt{2}}{2}', '\\frac{\\sqrt{2}}{-2}', true],
+      ['-1/2', '1/-2', true],
+      ['-√2/2', '√2/(-2)', true],
+      ['24÷(6×2)', '24÷6×2', false],
+      ['24÷(-6×2)', '-24÷6×2', false],
+      ['\\frac{4}{-5}x+8', '8-\\frac{4x}{5}', true],
+      ['-2\\sqrt[3]{18}', '2\\sqrt[3]{-18}', false],
+      // 除號後面不換；分數相乘時分子不互換
+      ['15×y÷2', 'y×15÷2', true],
+      ['24÷6×2', '24×2÷6', false],
+      ['\\frac{2}{3}×4', '\\frac{4}{3}×2', false],
+      // 關係式的一邊才把純字母當成相乘
+      ['xy=48', 'yx=48', true],
+      ['mgh', 'ghm', false],
+      ['AB=CD', 'BA=CD', false],
+      // 函數有沒有加反斜線都一樣
+      ['y=sin(2x+\\pi)', 'y=\\sin(\\pi+2x)', true],
+      // 掉了格式的上下標（x³）、「或」、結構式、分行寫的算式
+      ['(x+1)2', '2(x+1)', false],
+      ['-x3+6x2-5', '-x3+2x6-5', false],
+      ['L4', '4L', false],
+      ['-7or3', '-3or7', false],
+      ['O=C=O', 'C=O=O', false],
+      ['2x+5=9  2x=4  x=2', '2x+5=9  2x=2  x=4', false],
+      ['f(x)g(y)', 'g(x)f(y)', false],
+      ['\\Delta vm', '\\Delta mv', false]
+    ]) {
+      expect([standard, student, answerFormatter.equals(standard, student, question)]).toEqual([standard, student, expected])
+    }
+  })
+
+  it('式子的順序可互換：一串關係式拆成好幾條寫（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
+    const question = { ...subject, stem: '<p>求 x 的範圍</p>' }
+    for (const [standard, student, expected] of [
+      ['丙＞乙＝丁＞甲', '丙>丁，丁=乙，乙>甲', true],
+      ['－2＜x＜5', 'x<5、x>-2', true],
+      ['1<x≦4', 'x>1且x≦4', true],
+      ['a=b=c', 'a=b,b=c', true],
+      // 漏寫、多寫推得出來的關係、不等號不同、「或」都不算
+      ['丙＞乙＝丁＞甲', '丙>乙，丁>甲', false],
+      ['丙＞乙＝丁＞甲', '丙>丁，丁=乙，乙>甲，丙>甲', false],
+      ['a<b<c', 'a<b,a<c', false],
+      ['1<x≦4', 'x>1,x<4', false],
+      ['－2＜x＜5', 'x<-2,x>5', false],
+      ['－2＜x＜5', 'x<5或x>-2', false],
+      // 標準答案是好幾條時，逗號可能是「或」，學生不能合成一串
+      ['k>5,k<2', '2>k>5', false],
+      ['x>1,x<4', '1<x<4', false]
+    ]) {
+      expect([standard, student, answerFormatter.equals(standard, student, question)]).toEqual([standard, student, expected])
+    }
+  })
+
+  it('式子的順序可互換：沒標符號的圖形名稱要題目空格前面有圖形的字（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
+    const blank = '<span class="answerarea">【　　　　】</span>'
+    for (const [standard, student, stem, expected] of [
+      ['AE', 'EA', `邊 DE 的對稱邊是邊${blank}`, true],
+      ['AE', 'EA', '<p>對稱軸是？</p>', true],
+      ['DEF', 'DFE', `則△ABC≅△${blank}`, true],
+      ['ADB', 'BDA', `∠ACB 和∠${blank}`, true],
+      ['ADB', 'DAB', `∠ACB 和∠${blank}`, false],
+      ['CGHD', 'GHDC', `和面 BFEA 互相平行的是面（　）`, true],
+      ['CGHD', 'CHGD', `和面 BFEA 互相平行的是面（　）`, false],
+      // 全等性質的字母順序就是答案
+      ['ASA', 'AAS', `則△ABC≅△${blank}，根據${blank}全等性質`, false],
+      ['SAS', 'SSA', `則△ABC≅△${blank}，根據${blank}全等性質`, false],
+      // 題目沒問圖形、或要求順序
+      ['AE', 'EA', `下列何者正確？${blank}`, false],
+      ['ADBC', 'CBDA', `實驗步驟為${blank}`, false],
+      ['DEF', 'FED', `（按照英文字母順序回答）面${blank}`, false]
+    ]) {
+      expect([standard, student, stem, answerFormatter.equals(standard, student, { ...subject, stem })]).toEqual([standard, student, stem, expected])
+    }
+  })
+
   it('式子的順序可互換：換項只在有題目文字、題目沒有要求順序、不是知識向度限定時生效（kb-1007518）', () => {
     const swapped = options => answerFormatter.equals('x^2+3x', '3x+x^2', { ...subject, ...options })
     answerFormatter.matchTable = tableWith({ expressionOrder: true })
@@ -2113,9 +2221,9 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
   })
 
   it('式子的順序可互換：很長的答案直接不比，不會卡住（kb-1007518）', () => {
-    const termOrder = require('../src/libs/termOrder')
+    const expressionOrder = require('../src/libs/expressionOrder')
     const started = Date.now()
-    expect(termOrder.equals('x+3', 'π'.repeat(3000000))).toBe(false)
+    expect(expressionOrder.equals('x+3', 'π'.repeat(3000000))).toBe(false)
     expect(Date.now() - started).toBeLessThan(1000)
   })
 
