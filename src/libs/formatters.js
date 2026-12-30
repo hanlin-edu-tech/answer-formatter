@@ -277,12 +277,10 @@ const __DEFAULT_SWITCHES = {
 	// 開頭的 + 可省略（+3＝3）：原本綁在 mathPlusMinus、mathFactorOrder 上，自然科勾因式順序時連帶讓 +2＝2，
 	// 拆成獨立開關由設定表各科勾選（kb-1005031）
 	leadingPlusOptional: false,
-	// 關係式左右可反寫（kb-1007518）：預設關閉，由設定表各科勾選。a>3＝3<a、-3≦x≦2＝2≧x≧-3、4x+3y=12＝12=4x+3y；
-	// 題目沒有要求順序時才生效（見 libs/questionText）
-	relationOrder: false,
-	// 加減、乘積換序（kb-1007518）：預設關閉，由設定表各科勾選。x+3＝3+x、(x+5)(x-6)＝(x-6)(x+5)、-mgR＝-mRg；
-	// 只在 equals() 判定，format() 不變（見 libs/termOrder）。題目沒有要求順序時才生效（見 libs/questionText）
-	termOrder: false,
+	// 式子的順序可互換（kb-1007518）：預設關閉，由設定表各科勾選。關係式左右反寫（a>3＝3<a、-3≦x≦2＝2≧x≧-3、
+	// 4x+3y=12＝12=4x+3y）與加減、乘積換序（x+3＝3+x、(x+5)(x-6)＝(x-6)(x+5)，見 libs/termOrder）共用一個開關。
+	// 只在 equals() 判定，format() 不變；題目沒有要求順序時才生效（見 libs/questionText）
+	expressionOrder: false,
 	// 代號括號可有可無（(A)(B)＝AB，kb-1007879）：預設關閉，由設定表各科勾選
 	codeBracketOptional: false,
 	// kb-1005031：預設關閉，由設定表各科勾選。分隔號互通：、 , ， 視為同一種分隔號（separatorInterchange formatter）；
@@ -594,7 +592,7 @@ const __hasOrSeparator = function (answer) {
 //   其他時候「或」是普通字（「或許」不拆）。中間的 ± 不展開（3±√3 ≠ 3+√3、3-√3，kb-1008093）
 // - 一組一組括號順序可互換（mathFactorOrder）：括號因式排序；題目（options.stem／preamble）有「因式分解」才排序
 //   （kb-1008098，見 libs/questionText）
-// - 關係式左右可反寫（relationOrder）：整串關係式取固定方向；有題目文字、題目沒有要求順序才反寫（kb-1007518）
+// - 式子的順序可互換（expressionOrder）：整串關係式取固定方向；只給 equals() 用，format() 不變（kb-1007518）
 // - 「或」當分隔號（orSeparator）：比對對象括號外有「或」時，「或」「,」「，」也當分隔號，不看分隔號互通，
 //   各段不分順序，不看 answerOrder（5或-6＝-6,5＝5、-6，kb-1009320）。只在有「或」時生效，其他答案照原本的開關
 // 各科由開關決定，不再只限國文、數學。
@@ -635,7 +633,7 @@ const __parseStructure = function (answer, runFormatters, switches = {}, { plusM
 	const normalized = values.map(value => __normalizeValue(value, switches))
 	return { rawPieces, pieces, values: normalized, unordered: switches.answerOrder === true || plusMinus || orSeparator, plusMinus, orSeparator }
 }
-// 關係式左右可反寫（relationOrder，kb-1007518）：括號外的 < > ≦ ≧ ≤ ≥ = ≠ 把答案切成好幾段，整串反過來寫、
+// 關係式左右反寫（expressionOrder，kb-1007518）：括號外的 < > ≦ ≧ ≤ ≥ = ≠ 把答案切成好幾段，整串反過來寫、
 // 大於小於跟著翻（a>c>b＝b<c<a、x=5＝5=x），兩種寫法取字串較小的一種當標準寫法。用 = 連起來的幾段本來就一樣大，
 // 順序不拘（甲=乙=丙＝丙=甲=乙、丙>乙=丁>甲＝丙>丁=乙>甲）；其他中間各段不換順序。有箭頭（反應式、步驟）或逗號、分號、「或」（多個關係式）時不動；有一段是空的
 // （「>3」）也不動
@@ -679,16 +677,18 @@ const __relationCanonical = function (value) {
 	return reversed < forward ? reversed : forward
 }
 // 單一個答案的標準化：開頭的 + 可省略時去掉開頭的「+」，一組一組括號順序可互換時因式排序，
-// 關係式左右可反寫時取固定方向
+// 式子的順序可互換時關係式取固定方向
 const __normalizeValue = function (value, switches) {
 	if (switches.leadingPlusOptional === true && value.startsWith('+')) value = value.slice(1)
 	const factors = switches.mathFactorOrder === true ? __parenthesizedFactors(value) : null
 	if (factors) value = factors.sort().join('')
-	return switches.relationOrder === true ? __relationCanonical(value) : value
+	return switches.expressionOrder === true ? __relationCanonical(value) : value
 }
 // format() 用：有多段、± 展開或因式排序時，回傳標準化後以「、」接成的字串（不分順序時先排序）；
 // 沒有需要改寫的結構時回傳 null，format() 沿用一般 formatter 的結果（整段的對答表改寫得以保留）
 const __formatStructure = function (answer, formatted, runFormatters, options, switches) {
+	// 式子的順序可互換只在 equals() 判定，format() 照學生寫的順序（kb-1007518）
+	if (switches.expressionOrder === true) switches = { ...switches, expressionOrder: false }
 	// 有開頭是 ± 的答案時「,」「，」「或」也當分隔號，和 equals() 一致（±2i或±2 → 四個答案）
 	const plusMinusSeparators = switches.mathPlusMinus === true && __hasLeadingPlusMinus(answer, runFormatters)
 	// 有「或」時同理（kb-1009320）：-6或5 → -6、5
@@ -775,14 +775,13 @@ formatters.resolve = (answerFormatter, options) => __profile(answerFormatter, op
 formatters.subjectOf = (answerFormatter, options) => __knownSubject(answerFormatter, options)
 // 該科實際的開關（含 fullwidthFormatter、removeSpaceFormatter 的細項），傳給 formatter 第 5 個參數
 // 一組一組括號順序可互換（mathFactorOrder）要設定表有勾，且題目有「因式分解」才生效（kb-1008098）
-// 關係式左右可反寫（relationOrder）、加減乘積換序（termOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效；
-// 知識向度限定的題目只收標準答案，不套用加減乘積換序（kb-1007518）
+// 式子的順序可互換（expressionOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效；知識向度限定的題目只收
+// 標準答案，不換（kb-1007518）
 formatters.switches = (answerFormatter, options) => {
 	const profile = __profile(answerFormatter, options)
 	const switches = questionText.factorOrderOf(options) ? profile.switches : profile.switchesWithoutFactorOrder
-	const relationOrder = switches.relationOrder === true && questionText.relationOrderOf(options)
-	const termOrder = switches.termOrder === true && questionText.termOrderOf(options) && !dimensionLimit.limitOf(options)
-	return relationOrder === switches.relationOrder && termOrder === switches.termOrder ? switches : { ...switches, relationOrder, termOrder }
+	if (switches.expressionOrder !== true) return switches
+	return questionText.expressionOrderOf(options) && !dimensionLimit.limitOf(options) ? switches : { ...switches, expressionOrder: false }
 }
 formatters.formatStructure = (answer, formatted, runFormatters, options, switches) => __formatStructure(answer, formatted, runFormatters, options, switches)
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）

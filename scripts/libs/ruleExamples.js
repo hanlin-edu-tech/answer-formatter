@@ -30,7 +30,7 @@ const STEP_OF = {
   outerBracketOptional: 'outerBracketFormatter'
 }
 // equals() 比對時才生效、不改寫答案的規則：對答呈現是「輸入答案會被判定等於的寫法」
-const STRUCTURAL_SWITCHES = ['answerOrder', 'mathPlusMinus', 'mathFactorOrder', 'leadingPlusOptional', 'separatorOptional', 'orSeparator', 'relationOrder', 'termOrder']
+const STRUCTURAL_SWITCHES = ['answerOrder', 'mathPlusMinus', 'mathFactorOrder', 'leadingPlusOptional', 'separatorOptional', 'orSeparator', 'expressionOrder']
 
 /**
  * @description 檢查設定表分頁上的範例（範例欄和開關欄在同一張分頁，見 sheetHeader）。每一列是一條規則：「規則ID」欄
@@ -92,7 +92,7 @@ const checkRuleExamples = (sdk, matchTable = {}, sheet = []) => {
     return tables[key]
   }
   // 範例一律當成題目有「因式分解」比：一組一組括號順序可互換只在這種題目生效（kb-1008098）；舊版 SDK 不認得 stem，照舊。
-  // 這段題目文字沒有要求順序，關係式左右可反寫也照樣生效（kb-1007518）
+  // 這段題目文字沒有要求順序，式子的順序可互換也照樣生效（kb-1007518）
   const optionsOf = subject => ({ ...(subject ? { subject } : {}), stem: '因式分解' })
   const judge = (name, enabled, a, b) => {
     sdk.matchTable = tableWith(name, enabled)

@@ -1,10 +1,15 @@
-// 加減、乘積換序（termOrder，kb-1007518）：x+3＝3+x、(x+5)(x-6)＝(x-6)(x+5)、-mgR＝-mRg、(x+5)/2＝(5+x)/2。
+// 加減、乘積換序（設定表「式子的順序可互換」expressionOrder 的一部分，kb-1007518）：x+3＝3+x、(x+5)(x-6)＝(x-6)(x+5)、-mgR＝-mRg、(x+5)/2＝(5+x)/2。
 // 只換順序，不化簡、不展開、不移項。換序交給 @pie-framework/math-validation 的 literal 模式判斷（輸入是 LaTeX，
 // 所以比對原始答案，不是 format() 之後的字串），這裡負責整理寫法與擋掉它會誤判的答案：
-// - 先依括號外的關係符號切開，兩邊各自比。它自己會把 x=5 和 5=x 判成相等，左右反寫要由 relationOrder 決定
+// - 先依括號外的關係符號切開，兩邊各自比；整串可以左右反寫，大於小於跟著翻
 // - 兩邊的字元必須完全相同，只有位置不同；它會略過的差異（多寫括號、乘號）不在這條規則範圍
 // - 讀不懂、或換位置會變成別的意思的寫法一律不換（見 __isBlocked、__tokensMatch）
-const { latexEqual } = require('@pie-framework/math-validation')
+// 套件啟動要將近 0.1 秒，真的需要比換序時才載入
+let latexEqual = null
+const __latexEqual = function (standard, answer) {
+	if (!latexEqual) latexEqual = require('@pie-framework/math-validation').latexEqual
+	return latexEqual(standard, answer, { mode: 'literal', literal: { ignoreOrder: true } }) === true
+}
 
 // 答案太長不比，避免整理與解析耗時（學生作答有連打幾百萬個 π 的）；實際答案都在這個長度內
 const MAX_ANSWER_LENGTH = 400
@@ -92,7 +97,7 @@ const __reordered = function (standard, answer) {
 	if (__isBlocked(standard) || __isBlocked(answer) || !__tokensMatch(standard, answer)) return false
 	if (__hasDigitAfterLetter(answer) && !__hasDigitAfterLetter(standard)) return false
 	try {
-		return latexEqual(standard, answer, { mode: 'literal', literal: { ignoreOrder: true } }) === true
+		return __latexEqual(standard, answer)
 	} catch {
 		// 讀不懂的寫法照原本的判定
 		return false
@@ -119,13 +124,13 @@ const __splitRelations = function (text) {
 const __reverse = ({ operands, relations }) => ({ operands: [...operands].reverse(), relations: relations.map(char => FLIP[char]).reverse() })
 
 /**
- * @description 兩個答案是不是只差加減各項、相乘因子的順序。
+ * @description 兩個答案是不是只差加減各項、相乘因子的順序（可同時左右反寫：y=x+3＝3+x=y）。只差左右反寫、沒有換項時
+ * 回傳 false，由 formatters 的關係式標準化判定。
  * @param {string} standard - 標準答案（還沒跑 formatter 的寫法，可為 LaTeX）
  * @param {string} answer - 學生作答
- * @param {{ relationOrder?: boolean }} [options] - relationOrder：關係式左右可反寫也開著，y=x+3＝3+x=y
  * @returns {boolean}
  */
-const equals = function (standard, answer, { relationOrder = false } = {}) {
+const equals = function (standard, answer) {
 	if (`${standard ?? ''}`.length > MAX_ANSWER_LENGTH || `${answer ?? ''}`.length > MAX_ANSWER_LENGTH) return false
 	const s = __splitRelations(__prepare(standard))
 	const a = __splitRelations(__prepare(answer))
@@ -134,7 +139,7 @@ const equals = function (standard, answer, { relationOrder = false } = {}) {
 	const matches = target => s.relations.every((char, i) => char === target.relations[i]) &&
 		s.operands.some((operand, i) => !__sameWriting(operand, target.operands[i])) &&
 		s.operands.every((operand, i) => __sameWriting(operand, target.operands[i]) || __reordered(operand, target.operands[i]))
-	return matches(a) || (relationOrder && a.relations.length > 0 && matches(__reverse(a)))
+	return matches(a) || (a.relations.length > 0 && matches(__reverse(a)))
 }
 
 module.exports = { equals }

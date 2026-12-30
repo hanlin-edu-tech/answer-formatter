@@ -1976,8 +1976,8 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(answerFormatter.equals('(甲)(丙)', '(丙)、(甲)', science)).toBe(true)
   })
 
-  it('關係式左右可反寫：整串反過來寫、大於小於跟著翻（kb-1007518）', () => {
-    answerFormatter.matchTable = tableWith({ relationOrder: true })
+  it('式子的順序可互換：關係式整串反過來寫、大於小於跟著翻（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
     const question = { ...subject, stem: '<p>求 x 的範圍</p>' }
     for (const [standard, student, expected] of [
       ['a＞c＞b', 'b<c<a', true],
@@ -1999,7 +1999,6 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
       // 反寫時大於小於沒跟著翻、或中間的順序換了，都不算
       ['a＞c＞b', 'b>c>a', false],
       ['a＞c＞b', 'c<b<a', false],
-      ['x+y=18', 'y+x=18', false],
       // 括號裡的不等號不切；箭頭、逗號、「或」不反寫
       ['(a<b)=c', 'c=(a<b)', true],
       ['b→c→d→a', 'a→d→c→b', false],
@@ -2012,13 +2011,13 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     }
     // 頓號分開的多個答案各段分別反寫
     expect(answerFormatter.equals('x>1、y<2', '1<x、2>y', question)).toBe(true)
-    // format() 兩種寫法得到同一個結果
-    expect(answerFormatter.format('b<c<a', question)).toBe(answerFormatter.format('a＞c＞b', question))
-    expect(answerFormatter.explain('b<c<a', question).normalized).toBe(answerFormatter.format('a＞c＞b', question))
+    // format() 不變，照學生寫的順序；因式順序仍照 mathFactorOrder
+    expect(answerFormatter.format('b<c<a', question)).toBe('b<c<a')
+    expect(answerFormatter.explain('b<c<a', question).normalized).toBe('b<c<a')
   })
 
-  it('關係式左右可反寫只在有題目文字、題目沒有要求順序時生效（kb-1007518）', () => {
-    answerFormatter.matchTable = tableWith({ relationOrder: true })
+  it('式子的順序可互換：左右反寫只在有題目文字、題目沒有要求順序時生效（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
     const reversed = options => answerFormatter.equals('a＞c＞b', 'b<c<a', { ...subject, ...options })
     expect(reversed({ stem: '<p>比較 a、b、c 的大小關係</p>' })).toBe(true)
     expect(reversed({ stem: null, preamble: '<p>回答下列問題</p>' })).toBe(true)
@@ -2029,14 +2028,14 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(reversed({ stem: '<p>比較大小</p>', preamble: '<p>請由大到小排列</p>' })).toBe(false)
     // 沒帶題目文字時無從判斷，不反寫；呼叫端不能直接指定結果
     expect(reversed({})).toBe(false)
-    expect(reversed({ relationOrder: true })).toBe(false)
+    expect(reversed({ expressionOrder: true })).toBe(false)
     // 設定表沒勾時帶了題目文字也不反寫
     answerFormatter.matchTable = tableWith({})
     expect(reversed({ stem: '<p>比較大小</p>' })).toBe(false)
   })
 
-  it('加減、相乘的順序可互換：只換順序，不化簡、不改先算的順序（kb-1007518）', () => {
-    answerFormatter.matchTable = tableWith({ termOrder: true })
+  it('式子的順序可互換：只換順序，不化簡、不改先算的順序（kb-1007518）', () => {
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
     const question = { ...subject, stem: '<p>試求下列各式</p>' }
     for (const [standard, student, expected] of [
       ['x＋3', '3+x', true],
@@ -2061,8 +2060,7 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
       ['\\frac{1}{2}', '\\frac{2}{4}', false],
       ['2x', 'x+x', false],
       ['y=x-5', 'x-y=5', false],
-      // 左右反寫由 relationOrder 決定，開頭的 + 由 leadingPlusOptional 決定，· 和 × 不互通
-      ['y=x+3', '3+x=y', false],
+      // 開頭的 + 由 leadingPlusOptional 決定，· 和 × 不互通
       ['2', '+2', false],
       ['＋2', '2', false],
       ['1.5\\times10^6', '1.5\\cdot10^6', false],
@@ -2088,18 +2086,18 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     // 頓號分開的多個答案各段分別比，順序照多個答案順序可互換
     expect(answerFormatter.equals('x+3、y+2', '3+x、2+y', question)).toBe(true)
     expect(answerFormatter.equals('x+3、y+2', '2+y、3+x', question)).toBe(false)
-    answerFormatter.matchTable = tableWith({ termOrder: true, answerOrder: true })
+    answerFormatter.matchTable = tableWith({ expressionOrder: true, answerOrder: true })
     expect(answerFormatter.equals('x+3、y+2', '2+y、3+x', question)).toBe(true)
-    // 左右反寫也開著時可以同時反寫、換序
-    answerFormatter.matchTable = tableWith({ termOrder: true, relationOrder: true })
+    // 可以同時左右反寫、換項
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
     expect(answerFormatter.equals('y=x+3', '3+x=y', question)).toBe(true)
     expect(answerFormatter.equals('x+3>5', '5<3+x', question)).toBe(true)
     expect(answerFormatter.equals('x+3>5', '5>3+x', question)).toBe(false)
   })
 
-  it('加減、相乘的順序可互換只在有題目文字、題目沒有要求順序、不是知識向度限定時生效（kb-1007518）', () => {
+  it('式子的順序可互換：換項只在有題目文字、題目沒有要求順序、不是知識向度限定時生效（kb-1007518）', () => {
     const swapped = options => answerFormatter.equals('x^2+3x', '3x+x^2', { ...subject, ...options })
-    answerFormatter.matchTable = tableWith({ termOrder: true })
+    answerFormatter.matchTable = tableWith({ expressionOrder: true })
     expect(swapped({ stem: '<p>化簡下列各式</p>' })).toBe(true)
     expect(swapped({ stem: '<p>依降冪排列</p>' })).toBe(false)
     expect(swapped({ stem: '<p>以科學記號表示</p>' })).toBe(false)
@@ -2114,7 +2112,7 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(swapped({ stem: '<p>化簡</p>' })).toBe(false)
   })
 
-  it('加減、相乘的順序可互換：很長的答案直接不比，不會卡住（kb-1007518）', () => {
+  it('式子的順序可互換：很長的答案直接不比，不會卡住（kb-1007518）', () => {
     const termOrder = require('../src/libs/termOrder')
     const started = Date.now()
     expect(termOrder.equals('x+3', 'π'.repeat(3000000))).toBe(false)
