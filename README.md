@@ -63,6 +63,26 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
 }
 ```
 
+### 規則清單（kb-1009347）
+
+`matchTable.v2.json` 另帶三個給總庫讀的欄位（`scripts/libs/ruleCatalog.js`，SDK 不讀），只讀這一份檔案就能列出每個科目的規則：
+
+```json
+{
+  "subjectInfo": { "MA": { "name": "數學", "codes": ["E-MA", "J-MA", "H-MA"] } },
+  "ruleCategories": ["全形半形", "空白", "符號和寫法", "代號和多個答案", "對答表"],
+  "rules": [{
+    "id": "chineseNumeralFormatter", "name": "數字和國字互通", "category": "符號和寫法", "star": [], "default": false,
+    "subjects": ["MA", "NA", "SO"], "examples": [{ "standard": "24", "input": "二十四", "subjects": ["MA", "NA", "SO"] }]
+  }]
+}
+```
+
+- 查法：用總庫科目代碼在 `subjectInfo` 找到對答科目，列出 `subjects` 有這一科的規則；找不到科目（生活、健體…）時列出 `default` 為 true 的
+- `id` 就是 `dimensionRules` 記的代號，`subjects` 一律是「有啟用」的意思；`formatters`、`subjects` 欄位裡的 `keepDigitSpace` 等三條意思相反，不要拿來用
+- `examples` 取 `subjects` 有這一科的那一個，沒有就取第一個。`star` 是要標 ★ 請編輯判斷的科目，目前都是空的
+- 名稱、例子、同一類裡的順序來自設定表；分類、★、設定表還沒有的規則記在 `ruleCatalog.js`。新增規則ID時要在那裡補分類
+
 ### 依知識向度取消規則（kb-1009347）
 
 `matchTable.dimensionRules` 記每個知識向度取消哪些規則（由總庫設定，轉檔還沒接）：

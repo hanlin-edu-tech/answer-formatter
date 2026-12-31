@@ -2,6 +2,7 @@ const logger = require('./logger')
 const { parseFormatterSettings, RETIRED_SWITCHES } = require('./formatterSettings')
 const { parseMatchSheet } = require('./matchSheet')
 const { parseDimensionSheet } = require('./dimensionSheet')
+const { buildRuleCatalog } = require('./ruleCatalog')
 const { checkRuleExamples } = require('./ruleExamples')
 const { checkRuleEffect } = require('./ruleEffect')
 const { findPartialCycles } = require('./ruleCycles')
@@ -71,6 +72,8 @@ const buildMatchTable = async ({ settingsSheet = null, partialSheet, fullSheet, 
     ...(Object.keys(formatterSettings.subjects).length ? { subjects: formatterSettings.subjects } : {}),
     ...(dimension ? { dimensionLimits: dimension.limits } : {})
   }
+  // 規則清單給總庫讀（名稱、例子、分類、各科有沒有啟用，見 ruleCatalog.js）；SDK 不讀
+  if (settingsSheet) Object.assign(matchTable, buildRuleCatalog(settingsSheet, matchTable))
   // 部分對答規則互相改寫而不會收斂時擋下（sc-134172）；通用寫法互換自成一層，分開檢查
   problems.push(...findPartialCycles(matchTable.variantMatch, ruleSubjects, variant.rowNumbers, 'variantMatch'))
   problems.push(...findPartialCycles(matchTable.partialMatch, ruleSubjects, partial.rowNumbers))

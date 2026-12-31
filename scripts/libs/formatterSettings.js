@@ -1,4 +1,5 @@
-// 設定表的「規則ID」欄可以填的值，除 INVERTED_IDS 外即 SDK 的開關名稱；新增可切換的規則時兩邊要一起改
+// 設定表的「規則ID」欄可以填的值，除 INVERTED_IDS 外即 SDK 的開關名稱；新增可切換的規則時兩邊要一起改，
+// 並在 ruleCatalog.js 補分類
 // （SDK 端見 src/libs/formatters.js 的 __DEFAULT_SWITCHES）。規則名稱由編輯在表上自由命名，程式只認 ID。
 // fullwidthFormatter、removeSpaceFormatter 是細項的總開關，不列在表上，一律照 SDK 預設開啟
 const RULE_IDS = [
