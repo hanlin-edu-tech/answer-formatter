@@ -21,10 +21,12 @@ const RULE_IDS = [
   'removeNumberingFormatter', // 去題號
   'codeBracketOptional', // 代號括號可有可無（(A)(B)＝AB，kb-1007879）
   'latexFormatter', // LaTeX 方程式轉成一般寫法
+  'mixedFraction', // 帶分數和假分數互通（2⅓＝7/3，kb-1009347）
   'yearFormatter', // 年代寫法互通（1980s＝1980年代）
   'dotFormatter', // 點的寫法：分辨小數點和間隔點（數學、自然，kb-1005466）
   'arrowFormatter', // 排序答案的箭頭可有可無
   'phoneticFormatter', // 注音的一聲符號ˉ可有可無
+  'contraction', // 縮寫和完整寫法互通（isn’t＝is not，kb-1009347）
   'outerQuoteOptional', // 最外層成對引號可有可無
   'outerBracketOptional', // 最外層括號可有可無
   'answerOrder', // 多個答案順序可互換（只管順序，kb-1005031）

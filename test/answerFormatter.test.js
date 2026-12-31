@@ -858,6 +858,116 @@ describe('answerFormatter', () => {
     })
   })
 
+  describe('依知識向度取消規則（kb-1009347）', () => {
+    const E_MA = (...years) => years.map(initiationYear => ({ subjectId: 'E-MA', initiationYear }))
+    const table = {
+      fullMatch: [
+        { primeText: 'is not', matchText: ['isn’t', "isn't"] },
+        { primeText: 'cannot', matchText: ['can not', 'can’t', "can't"] },
+        { primeText: 'It is', matchText: ['It’s', "It's"] },
+        { primeText: 'traveled', matchText: ['travelled'] },
+        { primeText: 'five o’clock', matchText: ['5 o’clock'] }
+      ],
+      partialMatch: [{ primeText: "'", matchText: ['’'] }, { primeText: 'km', matchText: ['公里'] }],
+      variantMatch: [{ primeText: '臺', matchText: ['台'] }],
+      ruleSubjects: ['EN', 'MA'],
+      subjects: {
+        MA: { formatters: { chineseNumeralFormatter: true, keepDigitSpace: false, expressionOrder: true } },
+        EN: { formatters: { keepLatinSpace: true } }
+      }
+    }
+    const use = (...dimensionRules) => { answerFormatter.matchTable = { ...table, dimensionRules } }
+    const rule = (dimension, years, subject = 'E-MA') => ({ subject, dimension, years })
+    const math = (dimension, curricula, more) => ({ subject: ['E-MA'], stem: '<p>計算</p>', dimension, curricula, ...more })
+    const english = { subject: ['J-EN'], dimension: 'E-1-14-1', curricula: [{ subjectId: 'J-EN', initiationYear: 110 }] }
+    const useEnglish = (...disabled) => use(rule('E-1-14-1', { 110: disabled }, 'J-EN'))
+    afterAll(() => { answerFormatter.matchTable = matchTable })
+
+    it('帶分數和假分數互通：取消後 2⅓ 只收帶分數，其他 LaTeX 寫法照常', () => {
+      use(rule('M-07-06', { 110: ['mixedFraction'] }))
+      const tag = math('M-07-06', E_MA(110))
+      const mixed = '2\\frac{1}{3}'
+      expect(answerFormatter.equals(mixed, '\\frac{7}{3}', math('M-09-07', E_MA(110)))).toBe(true)
+      for (const answer of ['\\frac{7}{3}', '7/3', '21/3', '\\frac{21}{3}', '\\frac{1}{3}2']) {
+        expect([answer, answerFormatter.equals(mixed, answer, tag)]).toEqual([answer, false])
+      }
+      expect(answerFormatter.equals('\\frac{7}{3}', mixed, tag)).toBe(false)
+      expect(answerFormatter.equals(mixed, '2 \\frac{1}{3}', tag)).toBe(true)
+      expect(answerFormatter.equals(mixed, '2\\dfrac13', tag)).toBe(true)
+      expect(answerFormatter.equals('-' + mixed, '-\\frac{7}{3}', tag)).toBe(false)
+      expect(answerFormatter.equals('\\frac{7}{3}', '7/3', tag)).toBe(true)
+      expect(answerFormatter.equals('3', '三', tag)).toBe(true)
+    })
+
+    it('縮寫和完整寫法互通：取消後只關縮寫和完整寫法之間，其他完整答案對答照常', () => {
+      useEnglish('contraction')
+      for (const [a, b, expected] of [['isn’t', 'is not', false], ['is not', "isn't", false], ['It’s', 'It is', false], ['can’t', 'cannot', false],
+        ['isn’t', "isn't", true], ['cannot', 'can not', true], ['traveled', 'travelled', true], ['five o’clock', '5 o’clock', true]]) {
+        expect([a, b, answerFormatter.equals(a, b, english)]).toEqual([a, b, expected])
+      }
+      expect(answerFormatter.equals('isn’t', 'is not', { ...english, dimension: 'E-1-13-1' })).toBe(true)
+    })
+
+    it('三張對答表各自取消；完整答案對答不含縮寫', () => {
+      useEnglish('fullMatch')
+      expect(answerFormatter.equals('traveled', 'travelled', english)).toBe(false)
+      expect(answerFormatter.equals('isn’t', 'is not', english)).toBe(true)
+      useEnglish('fullMatch', 'contraction')
+      expect(answerFormatter.equals('isn’t', 'is not', english)).toBe(false)
+      expect(answerFormatter.equals('cannot', 'can not', english)).toBe(false)
+      useEnglish('partialMatch')
+      expect(answerFormatter.equals('3km', '3公里', english)).toBe(false)
+      useEnglish('variantMatch')
+      expect(answerFormatter.equals('臺北', '台北', english)).toBe(false)
+      expect(answerFormatter.equals('臺北', '台北', { subject: 'J-EN' })).toBe(true)
+    })
+
+    it('一般規則用設定表的規則ID；「中間會去空白」取消後保留空白；不認得的代號略過', () => {
+      const tag = math('M-07-06', E_MA(110))
+      for (const [id, a, b] of [['removeDigitSpace', '123', '1 2 3'], ['chineseNumeralFormatter', '24', '二十四'], ['expressionOrder', 'x+3', '3+x'], ['fullwidthAlnum', '1：2', '1:2']]) {
+        use(rule('M-07-06', { 110: ['已停用的規則'] }))
+        expect([id, answerFormatter.equals(a, b, tag)]).toEqual([id, true])
+        use(rule('M-07-06', { 110: [id] }))
+        expect([id, answerFormatter.equals(a, b, tag)]).toEqual([id, false])
+      }
+    })
+
+    it('下層優先：下層有設定用下層的，沒設定（null 或沒列）用上層的', () => {
+      use(rule('M-07-06', { 110: ['chineseNumeralFormatter'] }), rule('M-07-06-01', { 110: [] }), rule('M-07-06-02', { 110: null }))
+      for (const [dimension, expected] of [['M-07-06', false], ['M-07-06-01', true], ['M-07-06-01-03', true], ['M-07-06-02', false], ['M-07-06-03', false], ['M-07-061', true], ['M-07', true]]) {
+        expect([dimension, answerFormatter.equals('24', '二十四', math(dimension, E_MA(110)))]).toEqual([dimension, expected])
+      }
+    })
+
+    it('多個知識向度：任一個取消就不套用', () => {
+      use(rule('M-07-06', { 110: ['mixedFraction'] }), rule('M-07-01', { 110: ['chineseNumeralFormatter'] }))
+      const tag = math('M-07-06;M-07-01;M-01-01', E_MA(110))
+      expect(answerFormatter.explain('2', tag).disabledRules).toEqual(['chineseNumeralFormatter', 'mixedFraction'])
+    })
+
+    it('多個學程：結果相同才套用，不同時照科目規則；沒有這個代碼的學程不算', () => {
+      use(rule('M-07-06', { 107: null, 108: ['mixedFraction', 'chineseNumeralFormatter'], 109: ['chineseNumeralFormatter', 'mixedFraction'], 110: ['mixedFraction'] }))
+      const disabled = (curricula, more) => answerFormatter.explain('2', math('M-07-06', curricula, more)).disabledRules
+      const both = ['chineseNumeralFormatter', 'mixedFraction']
+      expect(disabled(E_MA(108, 109))).toEqual(both)
+      expect(disabled(E_MA(108, 110))).toEqual([])
+      expect(disabled(E_MA(107, 108))).toEqual([])
+      expect(disabled(E_MA(100, 108))).toEqual(both)
+      expect(disabled([{ subjectId: 'E-NA', initiationYear: 108 }])).toEqual([])
+      // 產品傳了學生的學程就只看那一個；不完整時當成沒傳
+      expect(disabled(E_MA(107, 108), { userCurriculum: { subjectId: 'E-MA', initiationYear: 110 } })).toEqual(['mixedFraction'])
+      expect(disabled(E_MA(108, 109), { userCurriculum: { subjectId: '', initiationYear: 0 } })).toEqual(both)
+      // 沒帶學程、資料不齊
+      expect(disabled(undefined)).toEqual([])
+      expect(disabled([null, {}])).toEqual([])
+    })
+
+    it('有 dimensionRules 時不看舊格式 dimensionLimits', () => {
+      answerFormatter.matchTable = { ...table, dimensionLimits: [{ subject: 'E-MA', dimension: 'M-07-06' }], dimensionRules: [] }
+      expect(answerFormatter.equals('24', '二十四', math('M-07-06', E_MA(110)))).toBe(true)
+    })
+  })
+
   describe('phoneticFormatter', () => {
     it('should transform phonetic symbols', () => {
       expect(answerFormatter.format('ˉㄅ')).toBe('ㄅ')

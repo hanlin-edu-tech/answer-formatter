@@ -1,6 +1,7 @@
 const latex = require('./latex.js')
 const chineseNumeral = require('./chineseNumeral.js')
 const dimensionLimit = require('./dimensionLimit')
+const contraction = require('./contraction')
 const subjects = require('./subjects.js')
 const questionText = require('./questionText.js')
 const expressionOrder = require('./expressionOrder.js')
@@ -248,6 +249,8 @@ const __DEFAULT_SWITCHES = {
 	fullwidthSymbol: true,
 	fullwidthSlash: false,
 	latexFormatter: true,
+	// 帶分數和假分數互通（2\frac{1}{3}＝7/3，kb-1009347）：latexFormatter 的細項，預設開啟，見 libs/latex
+	mixedFraction: true,
 	caseFormatter: false,
 	removeSpaceFormatter: true,
 	// removeSpaceFormatter 的細項：開頭空白是否去掉、中間空白是否保留（依兩側字元類別）
@@ -269,6 +272,8 @@ const __DEFAULT_SWITCHES = {
 	// 預設關閉：國文的詞語常是整串國字數字（千萬、萬一），由設定表各科勾選（kb-1005578）
 	chineseNumeralFormatter: false,
 	phoneticFormatter: true,
+	// 縮寫和完整寫法互通（isn’t＝is not，kb-1009347）：完整答案對答裡的縮寫列，預設開啟，見 libs/contraction
+	contraction: true,
 	outerQuoteOptional: false,
 	outerBracketOptional: false,
 	// 答案結構三條預設關閉（kb-1005031）：以前只在國文、數學執行所以預設開啟，現在各科通用，由設定表各科勾選
@@ -301,7 +306,25 @@ const __pickSwitches = function (switches) {
 	return picked
 }
 
-// 依表物件與科目快取「啟用的 formatter」與前處理後的規則；updateMatchTable() 與測試都是整個
+// 題目的知識向度取消的規則（kb-1009347，見 libs/dimensionLimit）：代號同設定表的規則ID。
+// 「中間會去空白」三條的意思和開關相反，取消＝保留空白
+const __INVERTED_SWITCHES = { removeDigitSpace: 'keepDigitSpace', removeHanSpace: 'keepHanSpace', removeLatinSpace: 'keepLatinSpace' }
+const __disableSwitches = function (switches, disabled) {
+	const result = { ...switches }
+	for (const id of disabled) {
+		if (id in __INVERTED_SWITCHES) result[__INVERTED_SWITCHES[id]] = true
+		else if (id in __DEFAULT_SWITCHES) result[id] = false
+	}
+	return result
+}
+// 完整答案對答的列：縮寫列由 contraction 管，其他列由 fullMatch 管
+const __fullMatchRules = (rules, switches, disabled) => rules.flatMap(rule => {
+	if (!contraction.isContraction(rule)) return disabled.includes('fullMatch') ? [] : [rule]
+	if (switches.contraction !== false) return [rule]
+	return disabled.includes('fullMatch') ? [] : contraction.splitContraction(rule)
+})
+
+// 依表物件、科目與取消的規則快取「啟用的 formatter」與前處理後的規則；updateMatchTable() 與測試都是整個
 // 換掉 matchTable 物件，不會就地修改內容。表上沒有的科目共用全科那份（key ''），不會因呼叫端
 // 傳入任意科目而長出快取
 const __profiles = new WeakMap()
@@ -310,16 +333,17 @@ const __profile = function (answerFormatter, options) {
 	const matchTable = answerFormatter?.matchTable || {}
 	const subject = __knownSubject(answerFormatter, options)
 	const subjectConfig = subject ? __subjectConfig(matchTable, subject) : null
-	const cacheKey = subject || ''
+	const disabled = dimensionLimit.disabledOf(options)
+	const cacheKey = [subject || '', ...disabled].join('|')
 	if (!__profiles.has(matchTable)) __profiles.set(matchTable, new Map())
 	const tableCache = __profiles.get(matchTable)
 	if (tableCache.has(cacheKey)) return tableCache.get(cacheKey)
 
-	const switches = {
+	const switches = __disableSwitches({
 		...__DEFAULT_SWITCHES,
 		...__pickSwitches(matchTable.formatters),
 		...__pickSwitches(subjectConfig?.formatters)
-	}
+	}, disabled)
 	const enabled = formatters.filter(formatter => {
 		if (formatter === englishQuoteFormatter) return switches.outerQuoteOptional === true
 		if (formatter === outerBracketFormatter) return switches.outerBracketOptional === true
@@ -339,6 +363,9 @@ const __profile = function (answerFormatter, options) {
 	for (const kind of __RULE_KINDS) {
 		rules[kind] = (matchTable[kind] || []).filter(rule => !subject || !rule.subjects || __subjectIn(rule.subjects, subject))
 	}
+	if (disabled.includes('variantMatch')) rules.variantMatch = []
+	if (disabled.includes('partialMatch')) rules.partialMatch = []
+	rules.fullMatch = __fullMatchRules(rules.fullMatch, switches, disabled)
 	const variantMatch = __prepareRules(rules.variantMatch, preformat)
 	const formatText = text => __applyPartialRules(preformat(text), variantMatch)
 	const profile = {
@@ -369,10 +396,7 @@ const __profile = function (answerFormatter, options) {
  * @param {{ subject?: string }} [options]
  */
 const synonymsFormatter = function (answer, answerFormatter, trace, options) {
-	const rules = __profile(answerFormatter, options).rules
-	const { variantMatch, partialMatch } = rules
-	// 知識向度限定的題目不套用完整答案對答（縮寫展開、同義詞，kb-1009347，見 libs/dimensionLimit）
-	const fullMatch = dimensionLimit.limitOf(options) ? [] : rules.fullMatch
+	const { variantMatch, partialMatch, fullMatch } = __profile(answerFormatter, options).rules
 
 	answer = __applyPartialRules(answer, variantMatch, trace?.variantMatch)
 
@@ -446,8 +470,8 @@ const arrowFormatter = function (answer) {
 	return __SORTING_SEQUENCE.test(answer) ? answer.replace(/→|⟶|->|\$/g, '') : answer
 }
 
-const latexFormatter = function (answer) {
-	return latex.linearize(answer)
+const latexFormatter = function (answer, answerFormatter, _, options, switches) {
+	return latex.linearize(answer, { mixedFraction: switches?.mixedFraction !== false })
 }
 
 const removeTailPeriodFormatter = function (answer) {
@@ -476,10 +500,9 @@ const numberFormatter = function (answer) {
 // libs/chineseNumeral.js），兩邊都轉成阿拉伯數字，學生寫哪一種都對得上。含其他字就不轉（「3心2意」「三十：七」）；
 // 多個答案依分隔號拆段後各段分別轉（見 __parseStructure）。
 // 不套用到對答表上的字串（見 __profile）：表上單獨的「二」「三」轉成數字後，「二 → 2」這類列會跟著失效。
-// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）；
-// 知識向度限定的題目也不轉（kb-1009347，見 libs/dimensionLimit）
+// 題目考讀法（題幹或大題說明有「讀作」「怎麼讀」「國字」）時不轉，見 libs/questionText（kb-1008640）
 const chineseNumeralFormatter = function (answer, answerFormatter, _, options) {
-	if (questionText.readingOf(options) || dimensionLimit.limitOf(options)) return answer
+	if (questionText.readingOf(options)) return answer
 	return chineseNumeral.toArabic(answer) ?? answer
 }
 
@@ -762,8 +785,7 @@ formatters.resolve = (answerFormatter, options) => __profile(answerFormatter, op
 formatters.subjectOf = (answerFormatter, options) => __knownSubject(answerFormatter, options)
 // 該科實際的開關（含 fullwidthFormatter、removeSpaceFormatter 的細項），傳給 formatter 第 5 個參數
 // 一組一組括號順序可互換（mathFactorOrder）要設定表有勾，且題目有「因式分解」才生效（kb-1008098）
-// 式子的順序可互換（expressionOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效（kb-1007518）。
-// 「知識向度限定」清單只關完整答案對答與數字和國字互通，沒有記要不要換順序，所以在清單上照樣換（kb-1009347）
+// 式子的順序可互換（expressionOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效（kb-1007518）
 formatters.switches = (answerFormatter, options) => {
 	const profile = __profile(answerFormatter, options)
 	const switches = questionText.factorOrderOf(options) ? profile.switches : profile.switchesWithoutFactorOrder

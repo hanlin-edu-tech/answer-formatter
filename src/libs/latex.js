@@ -109,11 +109,12 @@ const __isDenominatorAtom = text => __DENOMINATOR_ATOM.test(text.replace(/^-(?=\
 const __isNumeratorAtom = text => text !== '' && !__hasLooseOperator(text)
 // 整數後面直接接分數是帶分數（2\frac{1}{3}），直接攤平成 21/3 會和假分數撞在一起；
 // 換算成假分數（7/3），數值相等的帶分數與假分數寫法才會相等。
+// 「帶分數和假分數互通」關閉時（keepMixed，kb-1009347）改寫成「2又1/3」，和 7/3、21/3 都不同。
 // 前面的數要是獨立的數，不能是次方、下標或根號裡的數字
 const __MIXED_NUMBER_WHOLE = /(^|[^\d.^_√/])(\d+) *$/
 const __NUMBER = /^\d+$/
 const __DEGREE = /^\^ *(?:\{ *\\circ *\}|\\circ(?![a-zA-Z]))/
-const __linearizeLatex = function (answer) {
+const __linearizeLatex = function (answer, keepMixed) {
 	let result = ''
 	let index = 0
 
@@ -133,7 +134,7 @@ const __linearizeLatex = function (answer) {
 			if ((char === '^' || char === '_') && answer[index + 1] === '{') {
 				const group = __readBraceGroup(answer, index + 1)
 				if (group) {
-					result += char + __scoped(__linearizeLatex(group.content), __isScriptAtom, answer, group.end, char === '_')
+					result += char + __scoped(__linearizeLatex(group.content, keepMixed), __isScriptAtom, answer, group.end, char === '_')
 					index = group.end
 					continue
 				}
@@ -142,7 +143,7 @@ const __linearizeLatex = function (answer) {
 			if (char === '{') {
 				const group = __readBraceGroup(answer, index)
 				if (group) {
-					result += __linearizeLatex(group.content)
+					result += __linearizeLatex(group.content, keepMixed)
 					index = group.end
 					continue
 				}
@@ -172,12 +173,12 @@ const __linearizeLatex = function (answer) {
 			const numerator = __readOperand(answer, next)
 			const denominator = __readOperand(answer, numerator.end)
 			// 分子後面接的是「/」，不會和分母黏成另一個數，不用看原字串的下一個字（\frac12 -> 1/2）
-			const top = __scoped(__linearizeLatex(numerator.content), __isNumeratorAtom)
-			const bottom = __scoped(__linearizeLatex(denominator.content), __isDenominatorAtom, answer, denominator.end)
+			const top = __scoped(__linearizeLatex(numerator.content, keepMixed), __isNumeratorAtom)
+			const bottom = __scoped(__linearizeLatex(denominator.content, keepMixed), __isDenominatorAtom, answer, denominator.end)
 			const whole = __NUMBER.test(top) && __NUMBER.test(bottom) && __MIXED_NUMBER_WHOLE.exec(result)
 			const improper = whole && Number(whole[2]) * Number(bottom) + Number(top)
 			if (Number.isSafeInteger(improper)) {
-				result = result.slice(0, whole.index + whole[1].length) + `${improper}/${bottom}`
+				result = result.slice(0, whole.index + whole[1].length) + (keepMixed ? `${whole[2]}又${top}/${bottom}` : `${improper}/${bottom}`)
 			} else {
 				result += `${top}/${bottom}`
 			}
@@ -191,26 +192,26 @@ const __linearizeLatex = function (answer) {
 			if (answer[next] === '[') {
 				const close = answer.indexOf(']', next)
 				if (close !== -1) {
-					const content = __linearizeLatex(answer.slice(next + 1, close)).trim()
+					const content = __linearizeLatex(answer.slice(next + 1, close), keepMixed).trim()
 					degree = content ? `^${content}` : ''
 					next = close + 1
 				}
 			}
 			const radicand = __readOperand(answer, next)
-			result += `${degree}√${__scoped(__linearizeLatex(radicand.content), __isAtom, answer, radicand.end)}`
+			result += `${degree}√${__scoped(__linearizeLatex(radicand.content, keepMixed), __isAtom, answer, radicand.end)}`
 			index = radicand.end
 			continue
 		}
 		if (LATEX_DECORATION_COMMANDS[name]) {
 			const wrapped = __readOperand(answer, next)
 			const mark = LATEX_DECORATION_COMMANDS[name]
-			result += [...__linearizeLatex(wrapped.content)].map(char => char.trim() ? char + mark : char).join('')
+			result += [...__linearizeLatex(wrapped.content, keepMixed)].map(char => char.trim() ? char + mark : char).join('')
 			index = wrapped.end
 			continue
 		}
 		if (LATEX_WRAPPER_COMMANDS.includes(name)) {
 			const wrapped = __readOperand(answer, next)
-			result += __linearizeLatex(wrapped.content)
+			result += __linearizeLatex(wrapped.content, keepMixed)
 			index = wrapped.end
 			continue
 		}
@@ -237,12 +238,13 @@ const latex = {
 	 * @description 把 LaTeX 寫法線性化成純文字（\\frac {1}{2} -> 1/2、x^{2} -> x^2），
 	 * 並把 unicode 上下標轉成 ^ 與 _，讓方程式輸入與答案庫的純文字答案有共通形式。
 	 * @param {string} answer
+	 * @param {{ mixedFraction?: boolean }} [options] - mixedFraction 為 false 時帶分數不換算成假分數
 	 * @returns {string}
 	 */
-	linearize(answer) {
+	linearize(answer, { mixedFraction = true } = {}) {
 		const text = answer.toString()
 		// 純文字只清掉空的大括號（MathQuill 留下的空槽），與線性化前的行為一致
-		const linear = LATEX_SYNTAX_REGEX.test(text) ? __linearizeLatex(text) : text.replace(/\{\s*\}/g, '')
+		const linear = LATEX_SYNTAX_REGEX.test(text) ? __linearizeLatex(text, !mixedFraction) : text.replace(/\{\s*\}/g, '')
 		// 長短箭頭在 MathQuill 顯示相同；一般字元也統一，讓舊答案與新鍵盤仍能對上
 		return linear
 			.replace(/[⟶⟵⟷]/g, arrow => ({ '⟶': '→', '⟵': '←', '⟷': '↔' })[arrow])

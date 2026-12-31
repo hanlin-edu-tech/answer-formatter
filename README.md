@@ -21,7 +21,7 @@ const answerFormatter = require('answer-formatter')
 
 `options.stem`、`options.preamble` 傳該小題的題幹與大題說明（item.json 的 `content.questions[i].stem`、`content.preamble`，可為 HTML）。依題目決定的規則由 SDK 自己判斷，呼叫端只傳文字：「一組一組括號順序可互換」（`mathFactorOrder`）要設定表該科有勾、而且題目有「因式分解」才生效（HTML 標籤切開也找得到）；沒帶題目文字時 `(x-2)(x+1)` 不等於 `(x+1)(x-2)`，自然「請依序寫出」的 `(A)(E)(F)` 也不會被換順序（kb-1008098，見 `src/libs/questionText.js`）。題目有「讀作」「怎麼讀」「國字」時，數字和國字不互通（`chineseNumeralFormatter`，kb-1008640）。「式子的順序可互換」（`expressionOrder`）相反：有題目文字、而且題目沒有「由大到小」「升冪」「依序」「科學記號」「標準分解式」這類要求固定順序的字才生效（kb-1007518）。SDK 只看傳進來的文字，不會另外讀題目。批改服務（ms-check-answer）與作答元件（question-item-api）讀題目時帶上，各產品不用改。
 
-`options.dimension` 傳題目的知識向度（item.json 的 `metadata["知識向度"]`，可為陣列或以逗號、分號分開的字串）。`subject` 帶總庫科目代碼、而且科目與知識向度在「知識向度限定」分頁上時，只收標準答案（與呼叫端併入的建議答案）：完整答案對答（縮寫展開、同義詞）與數字和國字互通都不套用，部分答案對答、通用寫法互換與其他格式整理照常（kb-1009347，見下方「知識向度限定」與 `src/libs/dimensionLimit.js`）。`subject` 只寫科目名稱（`數學`）時分不出國小或國中，不會命中。`explain()` 的 `dimensionLimit` 回報命中的那一列。
+`options.dimension` 傳題目的知識向度（item.json 的 `metadata["知識向度"]`，可為陣列或以逗號、分號分開的字串），`options.curricula` 傳題目掛的學程（item.json 的 `bodyOfKnowledges`，每筆用 `subjectId`、`initiationYear`），`options.userCurriculum` 傳作答者用的學程（產品知道時才傳，有傳就只看它）。題目的知識向度取消的規則不套用，見下方「依知識向度取消規則」與 `src/libs/dimensionLimit.js`（kb-1009347）。`explain()` 的 `disabledRules` 回報這一題取消了哪些規則。
 
 依設定表開啟時，英文 formatter 會忽略答案最外層一組成對引號，字內撇號仍保留；外層括號 formatter 只略過包住整串答案的一對括號，座標 tuple 保留。各科可依設定表把頂層以分隔號分開的答案視為順序不拘、展開 `±`、交換完整相鄰括號因式順序（見「多個答案與分隔號」）。這些答案結構規則在 `format()` 的最後一步執行：不分順序或有 `±` 時，多個答案標準化後排序，以「、」接成一串（例：`5，-3` → `-3、5`、`±3` → `-3、3`、`(x-2)(x+1)` → `(x+1)(x-2)`）。`equals()` 先比對兩邊 `format()` 的結果，不同時再依分隔號規則比對。
 
@@ -62,6 +62,25 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
   "subjects": { "PC": { "formatters": { "caseFormatter": true } } }
 }
 ```
+
+### 依知識向度取消規則（kb-1009347）
+
+`matchTable.dimensionRules` 記每個知識向度取消哪些規則（由總庫設定，轉檔還沒接）：
+
+```json
+"dimensionRules": [{ "subject": "E-MA", "dimension": "M-07-06", "years": { "107": null, "108": ["mixedFraction"], "109": [] } }]
+```
+
+- `years` 的 key 是入學學年。值是取消的規則代號；空陣列是設定過而且全部都勾；`null` 是這個學程有這個代碼但沒設定過。沒有這個代碼的學程不列
+- 規則代號同設定表的規則ID，另有三張對答表 `variantMatch`、`fullMatch`、`partialMatch`。不認得的代號略過
+- 下層優先：`M-07-06-01` 沒設定時才用 `M-07-06` 的；`M-07-06` 不包含 `M-07-061`
+- 一題有多個知識向度時，任一個取消就不套用
+- 一題掛在多個學程時，各學程的結果相同才套用，不同就照科目原本的規則判。沒帶學程時也照科目原本的規則
+- 為了能單獨取消，拆出兩條規則，預設開啟，不加進設定表也照常運作：
+  - `mixedFraction` 帶分數和假分數互通：關閉時 `2\frac{1}{3}` 不等於 `7/3`，其他 LaTeX 寫法照常
+  - `contraction` 縮寫和完整寫法互通：完整答案對答裡同時有縮寫和完整寫法的列（`isn’t`、`is not`），由程式依內容判斷，表上不用標記。關閉時 `isn’t` 不等於 `is not`，`isn't` 仍等於 `isn’t`、`cannot` 仍等於 `can not`。`fullMatch` 不含這些列
+
+表上有 `dimensionRules` 時不看下面的舊清單 `dimensionLimits`。
 
 ### 知識向度限定（kb-1009347）
 

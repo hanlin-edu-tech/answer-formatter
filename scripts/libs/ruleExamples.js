@@ -11,6 +11,8 @@ const __cell = (row, index) => (row?.[index] ?? '').toString()
 
 // 開關所屬的 SDK formatter 步驟（explain().steps 的 formatter 名稱）；沒列的開關與 formatter 同名
 const STEP_OF = {
+  mixedFraction: 'latexFormatter',
+  contraction: 'synonymsFormatter',
   fullwidthAlnum: 'fullwidthFormatter',
   fullwidthSpace: 'fullwidthFormatter',
   fullwidthComma: 'fullwidthFormatter',
