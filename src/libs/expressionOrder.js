@@ -246,6 +246,14 @@ const __readFactors = function (text) {
 			pushSymbol(match[0].replace(/^\\min$/, 'min'), i + match[0].length, { letter: true })
 		} else if (char === '(' || char === '[') {
 			const { content, close, end } = __readBrackets(text, i)
+			// (9/2)π 的括號是分數；後面有次方的（(9/2)^2）照括號比
+			const slash = char === '(' && !/[+\-×·÷=<>≤≥≠,、;:→⇌←↔]/.test(content.replace(/^\s*-/, '')) && !/^\s*[\^_]/.test(text.slice(end)) &&
+				__slashFraction(__splitOutside(content, char => char === '/'))
+			if (slash) {
+				__readFactors(slash).factors.forEach(push)
+				i = end
+				continue
+			}
 			// [Ca^{2+}] 是離子濃度，整個當成一個符號
 			const isIon = char === '[' && /^\s*[A-Z]/.test(content) && !/[+\-×·÷/=,]/.test(content.replace(/\^\s*(?:\{[^{}]*\}|[+-])/g, ''))
 			pushSymbol(`${char}${isIon ? __compact(content) : __list(content, true)}${close}`, end)
@@ -337,6 +345,15 @@ const __product = function (text) {
 	return { factors, negative: negative !== (terms[0].sign === '-') }
 }
 
+// 用斜線打的分數改成 \frac，和方程式格打的一樣比（9π/2＝(9/2)π）。分母不只一個因子又沒加括號時（9/2π）
+// 分不出 π 在不在分母，單位、化學式（60km/h）也不改，照除號比
+const __slashFraction = function ({ parts, separators }) {
+	if (separators.length !== 1 || separators[0] !== '/') return null
+	const [top, bottom] = parts.map(part => part.trim())
+	if (!/^\(.*\)$/.test(bottom) && __readFactors(bottom).factors.length > 1) return null
+	return __writeTerm(top).value.includes('#') ? null : `\\frac{${top}}{${bottom}}`
+}
+
 const __writeFactors = factors => factors.map(({ value }) => value).sort().join('*')
 // 一項的固定寫法。只有一個分數時，把分子和旁邊的因子合在一起比（9π/2＝(9/2)π）；數字有兩個以上時不合
 // （2/3×4 和 4/3×2 是不同的列式）。分數的負號放哪裡都算在整項的正負號上
@@ -344,6 +361,8 @@ const __writeTerm = function (text) {
 	// 除號前面的可以換，除號後面照原本的順序：15×y÷2＝y×15÷2，24÷6×2 不換
 	const division = __splitOutside(text, char => char === '÷' || char === '/')
 	if (division.separators.length > 0) {
+		const fraction = __slashFraction(division)
+		if (fraction) return __writeTerm(fraction)
 		// √2/(-2) 的括號只是把負號包起來；括號裡還有運算（24÷(6×2)）的不能拿掉
 		const [first, ...others] = division.parts.map(part => __writeTerm(part.replace(/^\s*\(\s*(-[^()+\-×·÷/]+)\)\s*$/, '$1')))
 		return {
@@ -537,17 +556,28 @@ const equalsSplitChain = function (standard, answer) {
 	return links.size === chain.relations.filter(relation => relation === '=').length && written.sort().join() === expected.sort().join()
 }
 
+// 用中文寫出是哪一種圖形的名稱：線段 GF、角 ABC、三角形 ABC。射線有方向，不列
+const FIGURE_WORDS = { 線段: 'segment', 直線: 'segment', 邊: 'segment', 角: 'angle', 三角形: 'triangle' }
+const FIGURE_WORD = new RegExp(`^(${Object.keys(FIGURE_WORDS).join('|')})(?=[A-Z]{2,3}$)`)
+
 /**
  * @description 沒標符號的圖形名稱（邊 AE＝EA、△DEF＝△DFE、面 CGHD＝CDHG）是不是同一個圖形。
  * 只看字母分不出是不是圖形，題目的空格前面要有圖形的字（見 questionText.figuresOf）；全等性質（AAS）不換。
+ * 兩邊都寫了同一個圖形的字（線段 GF＝線段 FG）時照寫的算，不看題目。
  * @param {string} standard - 標準答案
  * @param {string} answer - 學生作答
  * @param {string[]} figures - 題目空格問的圖形：segment、angle、triangle、face
  * @returns {boolean}
  */
 const equalsFigureName = function (standard, answer, figures) {
+	let [s, a] = [standard, answer].map(name => `${name ?? ''}`.length > 40 ? '' : __compact(__prepare(name)).replace(/^\\(?:text|mathrm)\{([A-Z]+)\}$/, '$1'))
+	const word = s.match(FIGURE_WORD)?.[1]
+	if (word && word === a.match(FIGURE_WORD)?.[1]) {
+		figures = [FIGURE_WORDS[word]]
+		s = s.slice(word.length)
+		a = a.slice(word.length)
+	}
 	if (figures.length === 0) return false
-	const [s, a] = [standard, answer].map(name => `${name ?? ''}`.length > 40 ? '' : __compact(__prepare(name)).replace(/^\\(?:text|mathrm)\{([A-Z]+)\}$/, '$1'))
 	if (!/^[A-Z]{2,4}$/.test(s) || s.length !== a.length || CONGRUENCE.test(s) || CONGRUENCE.test(a) || new Set(s).size < s.length) return false
 	if (s.length === 2) return figures.includes('segment') && __sortName(s) === __sortName(a)
 	// 同一小題有角也有三角形時分不出是哪一格，照比較嚴的角：頂點要留在中間
