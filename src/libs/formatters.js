@@ -762,13 +762,13 @@ formatters.resolve = (answerFormatter, options) => __profile(answerFormatter, op
 formatters.subjectOf = (answerFormatter, options) => __knownSubject(answerFormatter, options)
 // 該科實際的開關（含 fullwidthFormatter、removeSpaceFormatter 的細項），傳給 formatter 第 5 個參數
 // 一組一組括號順序可互換（mathFactorOrder）要設定表有勾，且題目有「因式分解」才生效（kb-1008098）
-// 式子的順序可互換（expressionOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效；知識向度限定的題目只收
-// 標準答案，不換（kb-1007518）
+// 式子的順序可互換（expressionOrder）要設定表有勾，且有題目文字、題目沒有要求順序才生效（kb-1007518）。
+// 「知識向度限定」清單只關完整答案對答與數字和國字互通，沒有記要不要換順序，所以在清單上照樣換（kb-1009347）
 formatters.switches = (answerFormatter, options) => {
 	const profile = __profile(answerFormatter, options)
 	const switches = questionText.factorOrderOf(options) ? profile.switches : profile.switchesWithoutFactorOrder
 	if (switches.expressionOrder !== true) return switches
-	return questionText.expressionOrderOf(options) && !dimensionLimit.limitOf(options) ? switches : { ...switches, expressionOrder: false }
+	return questionText.expressionOrderOf(options) ? switches : { ...switches, expressionOrder: false }
 }
 formatters.formatStructure = (answer, formatted, runFormatters, options, switches) => __formatStructure(answer, formatted, runFormatters, options, switches)
 // equals() 用：答案拆段與標準化的結果（見 __parseStructure）

@@ -2203,7 +2203,7 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     }
   })
 
-  it('式子的順序可互換：換項只在有題目文字、題目沒有要求順序、不是知識向度限定時生效（kb-1007518）', () => {
+  it('式子的順序可互換：換項只在有題目文字、題目沒有要求順序時生效（kb-1007518）', () => {
     const swapped = options => answerFormatter.equals('x^2+3x', '3x+x^2', { ...subject, ...options })
     answerFormatter.matchTable = tableWith({ expressionOrder: true })
     expect(swapped({ stem: '<p>化簡下列各式</p>' })).toBe(true)
@@ -2212,12 +2212,19 @@ describe('答案結構三條開關：順序、分隔號互通、寫不寫分隔�
     expect(swapped({ stem: '<p>寫出 40 的標準分解式</p>' })).toBe(false)
     expect(swapped({ stem: '<p>化簡</p>', preamble: '<p>請以升冪表示</p>' })).toBe(false)
     expect(swapped({})).toBe(false)
-    const limited = { stem: '<p>化簡</p>', subject: 'J-PC', dimension: 'M-07-06-01' }
-    expect(swapped(limited)).toBe(true)
-    answerFormatter.matchTable = { ...answerFormatter.matchTable, dimensionLimits: [{ subject: 'J-PC', dimension: 'M-07-06' }] }
-    expect(swapped(limited)).toBe(false)
     answerFormatter.matchTable = tableWith({})
     expect(swapped({ stem: '<p>化簡</p>' })).toBe(false)
+  })
+
+  it('式子的順序可互換：在「知識向度限定」清單上照樣換，清單只關完整答案對答與數字和國字互通（kb-1007518、kb-1009347）', () => {
+    const limited = { stem: '<p>化簡</p>', subject: 'J-PC', dimension: 'M-07-06-01' }
+    const table = tableWith({ expressionOrder: true, chineseNumeralFormatter: true })
+    answerFormatter.matchTable = table
+    expect(answerFormatter.equals('24', '二十四', limited)).toBe(true)
+    answerFormatter.matchTable = { ...table, dimensionLimits: [{ subject: 'J-PC', dimension: 'M-07-06' }] }
+    expect(answerFormatter.equals('24', '二十四', limited)).toBe(false)
+    expect(answerFormatter.equals('x^2+3x', '3x+x^2', limited)).toBe(true)
+    expect(answerFormatter.equals('x^2+3x', '3x+x^2', { ...limited, stem: '<p>依降冪排列</p>' })).toBe(false)
   })
 
   it('式子的順序可互換：很長的答案直接不比，不會卡住（kb-1007518）', () => {
