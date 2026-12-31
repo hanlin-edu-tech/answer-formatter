@@ -17,6 +17,8 @@ const {
   FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT,
   GEMINI_API_URL,
   GEMINI_API_KEY,
+  ITEMBANK_API_URL,
+  ITEMBANK_KEY,
   CLOUD_FRONT_DISTRIBUTION_ID
 } = getConfig()
 
@@ -84,22 +86,41 @@ const apis = {
     if (typeof sdkModule.exports.equals !== 'function') throw new Error(`Failed to load SDK from ${url}`)
     return sdkModule.exports
   },
-  // 變動比對用：線上目前的 matchTable.v2.json；抓不到時回傳 null，不擋上傳
+  // 線上目前的 matchTable.v2.json 與它的 ETag（上傳時用來確認中間沒被別人改過，見 publisher.js）。
+  // 還沒有這個檔案時兩者都是 null（S3 對匿名讀取回 403）；其他原因抓不到就拋錯：不知道線上有什麼就上傳，
+  // 會把總庫的知識向度設定清掉（kb-1009347）
   async getPublishedMatchTable() {
     const url = `https://${AWS_S3_BUCKET}.s3.${AWS_S3_REGION}.amazonaws.com/v1/api/answerFormatter/matchTable.v2.json`
+    const unavailable = reason => Object.assign(new Error(`Failed to fetch published match table: ${reason}`), { kind: 'unavailable' })
+    let res
     try {
-      const res = await axios.get(url, { params: { t: Date.now() } })
-      return res.data && typeof res.data === 'object' ? res.data : null
+      res = await axios.get(url, { params: { t: Date.now() }, timeout: 30000 })
     } catch (err) {
-      logger.warning(`Failed to fetch published match table: ${err.message}`)
-      return null
+      if ([403, 404].includes(err.response?.status)) {
+        logger.warning('No published match table yet')
+        return { matchTable: null, etag: null }
+      }
+      throw unavailable(err.message)
+    }
+    const etag = res.headers?.etag
+    if (!res.data || typeof res.data !== 'object' || !etag) throw unavailable('unexpected response')
+    return { matchTable: res.data, etag }
+  },
+  // 總庫讀取 API（見 dimensionRules.js）。kind：'notFound' 為總庫沒有這個科目或向度表，其他失敗為 'unavailable'
+  async getItembank(path) {
+    try {
+      const res = await axios.get(`${ITEMBANK_API_URL}${path}`, { headers: ITEMBANK_KEY ? { Authorization: ITEMBANK_KEY } : {}, timeout: 30000 })
+      return res.data
+    } catch (err) {
+      throw Object.assign(new Error(`Failed to fetch itembank ${path}: ${err.message}`), { kind: err.response?.status === 404 ? 'notFound' : 'unavailable' })
     }
   },
   async getSheet(gid) {
     const url = `https://www.ehanlin.com.tw/msGoogleDoc/Spreadsheet!download?key=${FORMAT_RULE_SHEET_KEY}&gid=${gid}`
     return await fetchSheetWithRetry(axios.get, url)
   },
-  // 上傳失敗時拋錯讓 job 失敗：回傳成功會讓轉表者以為線上已換成新表（kb-1005828）
+  // 上傳失敗時拋錯讓 job 失敗：回傳成功會讓轉表者以為線上已換成新表（kb-1005828）。
+  // options.ifMatch（ETag）、options.ifNoneMatch（'*'）：檔案被別人改過時不寫入，拋出 kind 為 'conflict' 的錯誤
   async uploadToS3(data = {}, path = '', options = {}) {
     const clientConfig = {
       region: options.region || AWS_S3_REGION,
@@ -116,7 +137,9 @@ const apis = {
       Body: JSON.stringify(data),
       ContentType: 'application/json',
       ACL: 'public-read',
-      CacheControl: 'no-cache'
+      CacheControl: 'no-cache',
+      ...(options.ifMatch ? { IfMatch: options.ifMatch } : {}),
+      ...(options.ifNoneMatch ? { IfNoneMatch: options.ifNoneMatch } : {})
     }
     const command = new PutObjectCommand(commandInput)
 
@@ -124,7 +147,8 @@ const apis = {
     try {
       result = await s3.send(command)
     } catch (err) {
-      throw new Error(`Failed to upload ${path}: ${err.message}`)
+      const conflict = (options.ifMatch || options.ifNoneMatch) && [409, 412].includes(err.$metadata?.httpStatusCode)
+      throw Object.assign(new Error(`Failed to upload ${path}: ${err.message}`), conflict ? { kind: 'conflict' } : {})
     }
     if (result.$metadata.httpStatusCode !== 200) {
       throw new Error(`Failed to upload ${path}: HTTP ${result.$metadata.httpStatusCode}`)

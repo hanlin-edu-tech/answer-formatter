@@ -16,6 +16,8 @@ const generalConfig = {
   // 「知識向度限定」分頁（見 libs/dimensionSheet.js，kb-1009347）。沒設定時不讀，matchTable 不帶 dimensionLimits，
   // SDK 對所有知識向度照常判定。正式分頁建好後再把 gid 寫成預設值；測試機在 Cloud Run 環境變數指向測試分頁
   FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT: process.env.FORMAT_RULE_SHEET_GID_DIMENSION_LIMIT || '',
+  // 總庫讀取 API 的金鑰（Authorization header），只從環境變數帶入；測試機的總庫不用金鑰
+  ITEMBANK_KEY: process.env.ITEMBANK_KEY || '',
   PORT: parseInt(process.env.PORT) || 8080,
   GEMINI_API_URL: process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || 'GEMINI_API_KEY'
@@ -26,14 +28,17 @@ const AWS_S3_REGION_TEST = process.env.AWS_S3_REGION_TEST || 'ap-east-2'
 const AWS_S3_BUCKET_PROD = process.env.AWS_S3_BUCKET_PROD || 'tw-itembank'
 const AWS_S3_REGION_PROD = process.env.AWS_S3_REGION_PROD || 'ap-east-2'
 
+// 總庫讀取 API：每個知識向度取消哪些規則（見 libs/dimensionRules.js，kb-1009347）
 const testConfig = {
   MODE: 'TEST',
+  ITEMBANK_API_URL: process.env.ITEMBANK_API_URL || 'https://qa-itembank-v2.hle.com.tw/itembank-core-backend/v1',
   AWS_S3_BUCKET: AWS_S3_BUCKET_TEST,
   AWS_S3_REGION: AWS_S3_REGION_TEST,
   CLOUD_FRONT_DISTRIBUTION_ID: process.env.CLOUD_FRONT_DISTRIBUTION_ID_TEST ? process.env.CLOUD_FRONT_DISTRIBUTION_ID_TEST.split(',') : []
 }
 const prodConfig = {
   MODE: 'PROD',
+  ITEMBANK_API_URL: process.env.ITEMBANK_API_URL || 'https://itembank.hle.com.tw/itembank-core-backend/v1',
   AWS_S3_BUCKET: AWS_S3_BUCKET_PROD,
   AWS_S3_REGION: AWS_S3_REGION_PROD,
   CLOUD_FRONT_DISTRIBUTION_ID: process.env.CLOUD_FRONT_DISTRIBUTION_ID_PROD ? process.env.CLOUD_FRONT_DISTRIBUTION_ID_PROD.split(',') : ['E3UNW018IINPLB', 'E1F7BTSG5CGTT9']

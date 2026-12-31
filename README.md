@@ -85,7 +85,7 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
 
 ### 依知識向度取消規則（kb-1009347）
 
-`matchTable.dimensionRules` 記每個知識向度取消哪些規則（由總庫設定，轉檔還沒接）：
+`matchTable.dimensionRules` 記每個知識向度取消哪些規則（由總庫設定，更新方式見下方「總庫儲存後更新」）：
 
 ```json
 "dimensionRules": [{ "subject": "E-MA", "dimension": "M-07-06", "years": { "107": null, "108": ["mixedFraction"], "109": [] } }]
@@ -101,6 +101,30 @@ answerFormatter.equals('USA', 'United States', { subject: '英文' })
   - `contraction` 縮寫和完整寫法互通：完整答案對答裡同時有縮寫和完整寫法的列（`isn’t`、`is not`），由程式依內容判斷，表上不用標記。關閉時 `isn’t` 不等於 `is not`，`isn't` 仍等於 `isn’t`、`cannot` 仍等於 `can not`。`fullMatch` 不含這些列
 
 表上有 `dimensionRules` 時不看下面的舊清單 `dimensionLimits`。
+
+#### 總庫儲存後更新
+
+總庫儲存規則設定後，呼叫後端（`scripts/`）的 `POST /dimension-rules`，body 帶改到的科目：
+
+```json
+{ "subjectId": "E-MA" }
+```
+
+後端回頭讀總庫這一科所有學程的設定，只換掉 `matchTable.v2.json` 裡這一科的 `dimensionRules`，不讀試算表；編輯在試算表上還沒按更新的修改不會一起上線。設定沒變時不上傳，重複呼叫沒有影響。
+
+| 狀態碼 | 意思 |
+| --- | --- |
+| 200 | 完成。`updated` 是有沒有更新檔案，`changes` 是改了哪些（文字），`updateTime` 是更新時間（沒更新時為 `null`） |
+| 400 | 沒帶 `subjectId` 或格式不對 |
+| 404 | 總庫沒有這個科目 |
+| 503 | 暫時連不上總庫或 S3，或一直和別的更新同時寫入；稍後再呼叫一次 |
+| 500 | 其他錯誤，例如總庫回傳的格式不對。線上的檔案不會動 |
+
+- 讀總庫的 `GET /v1/subject/{科目}/curriculums`、`GET /v1/dimension/{id}/values`。每筆知識向度要有 `disabledRules`：沒勾選的規則代號陣列，全部都勾為 `[]`，沒設定過為 `null`。少了這個欄位會回 500，不會當成沒設定
+- 子科（`J-BI`）沒有自己的學程，讀到、記錄的都是主科（`J-NA`）
+- 同一個學年有兩張表都有同一個代碼時，有設定的優先；兩邊設定不同就照科目原本的規則判，並寫進 log
+- 試算表更新（`POST /match-table`）會把線上的 `dimensionRules` 照原樣帶過去。兩種更新都用 S3 的條件寫入（`If-Match`）：讀取之後檔案被別人改過就重讀重算，最多 5 次。上傳用的 AWS 金鑰除了 `s3:PutObject` 還要有 `s3:GetObject`
+- 環境變數：`ITEMBANK_KEY`（總庫金鑰，正式機要設；測試機的總庫不用）、`ITEMBANK_API_URL`（預設依 MODE 連測試機或正式機的總庫）
 
 ### 知識向度限定（kb-1009347）
 

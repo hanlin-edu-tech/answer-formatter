@@ -30,7 +30,8 @@ const __parseMatchSheet = (sheet, key, problems) => {
  * @param {{ settingsSheet?: string[][]|null, partialSheet?: string[][], fullSheet?: string[][], variantSheet?: string[][]|null, dimensionSheet?: string[][]|null }} sheets - settingsSheet 為 null 表示沒有設定表；dimensionSheet 為 null 表示沒有知識向度限定分頁
  * @param {() => Promise<object>} loadSdk
  * @param {number} [updateTime]
- * @param {object|null} [previousTable] - 線上那份 matchTable.v2.json；沒有或抓不到時 newAdvice 等於 advice
+ * @param {object|null} [previousTable] - 線上那份 matchTable.v2.json；沒有時 newAdvice 等於 advice。它的 dimensionRules（總庫的
+ *   知識向度設定，見 dimensionJob.js）照原樣帶到新的表
  * @returns {Promise<{ matchTable: object, matchTableV1: object, warnings: string[], problems: object[], advice: object[], newAdvice: object[] }>}
  */
 const buildMatchTable = async ({ settingsSheet = null, partialSheet, fullSheet, variantSheet, dimensionSheet = null }, loadSdk, updateTime = Date.now(), previousTable = null) => {
@@ -70,7 +71,8 @@ const buildMatchTable = async ({ settingsSheet = null, partialSheet, fullSheet, 
     ...(ruleSubjects.length ? { ruleSubjects } : {}),
     ...(Object.keys(formatterSettings.formatters).length ? { formatters: formatterSettings.formatters } : {}),
     ...(Object.keys(formatterSettings.subjects).length ? { subjects: formatterSettings.subjects } : {}),
-    ...(dimension ? { dimensionLimits: dimension.limits } : {})
+    ...(dimension ? { dimensionLimits: dimension.limits } : {}),
+    ...(previousTable?.dimensionRules ? { dimensionRules: previousTable.dimensionRules } : {})
   }
   // 規則清單給總庫讀（名稱、例子、分類、各科有沒有啟用，見 ruleCatalog.js）；SDK 不讀
   if (settingsSheet) Object.assign(matchTable, buildRuleCatalog(settingsSheet, matchTable))
